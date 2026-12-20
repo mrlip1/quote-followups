@@ -1,0 +1,166 @@
+"""Four scenes for a short terminal recording, using only synthetic IDs."""
+
+import argparse
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from followup import Ledger
+
+START = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
+
+
+def scenes(path):
+    with Ledger(path) as store:
+        for number in (101, 102, 103):
+            store.record(
+                "A",
+                f"E{number}",
+                "issued",
+                f"C{number}",
+                f"Q-{number}",
+                at=START,
+                consent=True,
+            )
+        store.record("B", "E101", "issued", "C101", "Q-101", at=START, consent=True)
+        planned = store.counts("A")["pending"] + store.counts("B")["pending"]
+        try:
+            store.record("A", "E104", "issued", "C104", at=START, consent=True)
+        except ValueError as error:
+            missing = str(error)
+        else:
+            raise RuntimeError("An incomplete quote was accepted")
+        yield (
+            "Day 1   /   Quotes arrive",
+            [
+                "Office A    Q-101, Q-102, Q-103",
+                "Office B    Q-101, a separate customer record",
+                f"Rejected    {missing}",
+            ],
+            f"{planned} reminders planned for 4 quotes, at 24 and 72 hours",
+        )
+
+    with Ledger(path) as store:
+        retry = store.record(
+            "A",
+            "E101",
+            "issued",
+            "C101",
+            "Q-101",
+            at=START + timedelta(minutes=5),
+            consent=True,
+        )
+        repeat = store.record(
+            "A",
+            "E200",
+            "issued",
+            "C101",
+            "Q-101",
+            at=START + timedelta(minutes=7),
+            consent=True,
+        )
+        after = store.counts("A")["pending"] + store.counts("B")["pending"]
+        yield (
+            "Day 1   /   After a restart",
+            [
+                f"Same event ID      {retry.status.capitalize()} ignored",
+                f"New event ID       {repeat.status.capitalize()} quote kept",
+                "Original deadlines stay in place.",
+            ],
+            f"{after} reminders still planned. {after - planned} added by retries.",
+        )
+
+        stopped = []
+        for i, kind, label in [
+            (101, "replied", "Customer replied"),
+            (102, "booked", "Visit booked"),
+            (103, "opted_out", "Opted out"),
+        ]:
+            result = store.record(
+                "A",
+                f"Stop{i}",
+                kind,
+                f"C{i}",
+                None if kind == "opted_out" else f"Q-{i}",
+                at=START + timedelta(hours=i - 99),
+            )
+            stopped.append(f"Q-{i}    {label:<20} {result.affected} cancelled")
+        blocked = store.record(
+            "A",
+            "E201",
+            "issued",
+            "C103",
+            "Q-104",
+            at=START + timedelta(hours=6),
+            consent=True,
+        )
+        if blocked.status != "opted_out":
+            raise RuntimeError("Customer preference was lost")
+        yield (
+            "Day 1   /   Office A stops follow-ups",
+            stopped,
+            ("The opt-out also blocks a new quote for that customer."),
+        )
+
+        next_day = START + timedelta(days=1)
+        preview_a = store.preview_due("A", at=next_day)
+        preview_b = store.preview_due("B", at=next_day)
+        if preview_a or preview_b != [("Q-101", 1)]:
+            raise RuntimeError("Unexpected preview decision")
+
+    with Ledger(path) as store:
+        repeated = store.preview_due("B", at=next_day)
+        booked = store.record(
+            "B", "Visit", "booked", "C101", "Q-101", at=next_day + timedelta(minutes=10)
+        )
+        day_four = START + timedelta(days=3)
+        final = [
+            item for org in ("A", "B") for item in store.preview_due(org, at=day_four)
+        ]
+        cancelled = sum(store.counts(org)["cancelled"] for org in ("A", "B"))
+        if repeated or final or booked.affected != 1 or cancelled != planned - 1:
+            raise RuntimeError("Unexpected final count")
+        yield (
+            "Days 2 to 4   /   Two offices, one quote number",
+            [
+                f"Day 2    Office A has {len(preview_a)} due. Office B previews {preview_b[0][0]}.",
+                f"Retry    {len(repeated)} duplicate previews after another restart.",
+                f"Day 4    Office B booked the visit. {len(final)} reminders due.",
+            ],
+            f"{cancelled} cancelled    1 local preview    0 messages sent",
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--play", action="store_true", help="show four timed terminal scenes"
+    )
+    args = parser.parse_args()
+    live = args.play and sys.stdout.isatty()
+    with TemporaryDirectory(
+        prefix="quotes-", dir=Path(__file__).resolve().parent
+    ) as folder:
+        for i, (title, rows, summary) in enumerate(scenes(Path(folder) / "demo.db"), 1):
+            if live:
+                print("\033[2J\033[H", end="")
+            print(f"\n  QUOTE FOLLOW-UPS                                     {i} / 4")
+            print("  " + "─" * 58)
+            print(f"\n  {title}\n")
+            for row in rows:
+                print("  " + row, flush=True)
+                if args.play:
+                    time.sleep(0.65)
+            print("\n  " + summary)
+            print(
+                "\n  Synthetic data   /   Local simulation   /   No delivery\n",
+                flush=True,
+            )
+            if args.play:
+                time.sleep(3.3)
+
+
+if __name__ == "__main__":
+    main()
