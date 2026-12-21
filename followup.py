@@ -1,5 +1,6 @@
 """Local quote follow-ups. The only output of a due reminder is a preview ID."""
 
+import csv
 import re
 import sqlite3
 from contextlib import contextmanager
@@ -8,7 +9,7 @@ from datetime import datetime
 
 DAY = 86_400
 DELAYS = (DAY, 3 * DAY)
-DECISIONS = ("accepted", "declined", "changes_requested")
+DECISIONS = ("accepted", "declined", "changes_requested", "closed")
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}")
 
 SCHEMA = """
@@ -33,6 +34,7 @@ CREATE TABLE IF NOT EXISTS reminders (
     FOREIGN KEY (org, quote) REFERENCES quotes(org, quote)
 );
 CREATE INDEX IF NOT EXISTS upcoming ON reminders(org, due) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS stops ON events(org, quote) WHERE kind != 'issued';
 """
 
 
@@ -145,7 +147,7 @@ class Ledger:
                 return Result("scheduled", len(DELAYS))
 
             # Keep the exact decision in events. For the existing queue schema,
-            # clicking a decision in a customer portal counts as a reply.
+            # a portal decision or closing a case stops the queue like a reply.
             state = "replied" if kind in DECISIONS else kind
             # Keep a stop even if delivery order put it ahead of the original quote.
             if not current:
@@ -193,6 +195,41 @@ class Ledger:
                 if status == "previewed":
                     previews.append((quote, step))
         return previews
+
+    def report_rows(self, org):
+        """Read one office's queue without consuming any reminders."""
+        check_id(org, "organization")
+        return self.db.execute(
+            """SELECT q.quote, q.customer,
+                      CASE WHEN q.state='replied' THEN
+                          (SELECT e.kind FROM events e
+                           WHERE e.org=q.org AND e.quote=q.quote AND e.kind!='issued'
+                           ORDER BY e.rowid LIMIT 1)
+                      ELSE q.state END,
+                      MAX(CASE WHEN r.step=1 THEN r.status END),
+                      MAX(CASE WHEN r.step=2 THEN r.status END),
+                      strftime('%Y-%m-%dT%H:%M:%SZ',
+                               MIN(CASE WHEN r.status='pending' THEN r.due END),
+                               'unixepoch')
+               FROM quotes q LEFT JOIN reminders r USING (org, quote)
+               WHERE q.org=? GROUP BY q.quote ORDER BY q.quote""",
+            (org,),
+        )
+
+    def write_report(self, org, stream):
+        rows = self.report_rows(org)
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(
+            (
+                "quote",
+                "customer",
+                "follow_up",
+                "reminder_1",
+                "reminder_2",
+                "next_due_utc",
+            )
+        )
+        writer.writerows(rows)
 
     def counts(self, org):
         check_id(org, "organization")

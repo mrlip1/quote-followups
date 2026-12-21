@@ -1,3 +1,4 @@
+import csv
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
@@ -183,6 +184,69 @@ class FollowUpTests(unittest.TestCase):
             ],
         )
         self.assertIn("duplicate", lines[-1])
+
+    def test_published_report_matches_replay_after_restart(self):
+        with redirect_stdout(StringIO()) as output:
+            decisions(self.path, report=True)
+        sample = Path(__file__).with_name("reminders.csv").read_text()
+        self.assertEqual(output.getvalue(), sample)
+        rows = list(csv.DictReader(StringIO(sample)))
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(
+            [r["follow_up"] for r in rows],
+            ["accepted", "declined", "changes_requested", "open", "closed"],
+        )
+        self.assertEqual(
+            [(r["quote"], r["next_due_utc"]) for r in rows if r["next_due_utc"]],
+            [("Q-204", "2026-12-04T09:00:00Z")],
+        )
+        with Ledger(self.path) as s:
+            self.assertEqual(s.preview_due("A", at=later(72)), [("Q-204", 2)])
+
+    def test_report_is_read_only_and_scoped_to_one_office(self):
+        with Ledger(self.path) as s:
+            issue(s)
+            issue(s, org="B")
+            issue(s, org="B", event="e2", quote="q2")
+            s.record("B", "b", "booked", "p1", "q1", at=T)
+            for _ in range(2):
+                self.assertEqual(
+                    list(s.report_rows("A")),
+                    [
+                        (
+                            "q1",
+                            "p1",
+                            "open",
+                            "pending",
+                            "pending",
+                            "2026-12-02T09:00:00Z",
+                        )
+                    ],
+                )
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q1", 1)])
+            self.assertEqual(next(s.report_rows("A"))[-1], "2026-12-04T09:00:00Z")
+            s.preview_due("A", at=later(96))
+            self.assertEqual(
+                next(s.report_rows("A"))[3:], ("previewed", "expired", None)
+            )
+
+    def test_report_preserves_first_stop_and_quotes_without_reminders(self):
+        with Ledger(self.path) as s:
+            s.record("A", "z", "closed", "p1", "q1", at=T)
+            s.record("A", "a", "accepted", "p1", "q1", at=later(1))
+            issue(s, at=later(2))
+            issue(s, event="e2", quote="q2", consent=False)
+            issue(s, event="e3", quote="q3")
+            s.record("A", "stop", "opted_out", "p1", at=later(3))
+        with Ledger(self.path) as s:
+            self.assertEqual(
+                list(s.report_rows("A")),
+                [
+                    ("q1", "p1", "closed", None, None, None),
+                    ("q2", "p1", "no_consent", None, None, None),
+                    ("q3", "p1", "opted_out", "cancelled", "cancelled", None),
+                ],
+            )
 
 
 if __name__ == "__main__":

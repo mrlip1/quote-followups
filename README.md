@@ -8,6 +8,14 @@ The demo creates four fictional quotes, plans eight reminders and replays bookin
 
 [![Two independent offices after a reply, a booking and an opt-out](example.png)](https://raw.githubusercontent.com/mrlip1/quote-followups/main/followups.mp4)
 
+## Which quote still needs a reminder?
+
+[Open the sample CSV](reminders.csv). One customer has five quotes. Only **Q-204** has a reminder due on December 4 at 09:00 UTC. The customer accepted one quote, declined another and asked for changes to a third. The office closed the fifth.
+
+Run `python3 -B demo.py --report` for the same snapshot, taken 27 hours after issue, after a restart and a repeated approval. Each row shows the first reason follow-ups stopped, or `open` if none did. The last column shows the earliest pending reminder. A preview stays local. Reading the report never sends a message or removes a reminder.
+
+[Order a queue with CSV export for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional events in one format, two reminder delays and your time zone. You control hosting and delivery.
+
 ## Check a CSV before sending reminders
 
 [See the eight-row import example](import/). Two offices share a quote number, one row is a duplicate and two rows disagree on the price. Check the clean JSON and the report for every input row.
@@ -29,8 +37,6 @@ Run `python3 -B demo.py --decisions` to check four fictional quotes for one cust
 | Q-203 | Requested changes at hour 3 | Cancelled | Cancelled |
 | Q-204 | Still considering | Previewed | Previewed |
 
-For a working integration, [order a field mapping and reminder queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional examples of the events your system emits, including any decisions made in a portal. The service covers one input format, two delays and a replay. You control hosting and sending.
-
 ## Try it locally
 
 Run from this directory with Python 3.10+ and its standard library.
@@ -47,7 +53,7 @@ The second command presents four timed scenes in about 21 seconds. Use a termina
 
 - A quote needs a stable customer ID, a quote ID and explicit permission. It schedules two previews, after 24 and 72 hours. A preview expires 24 hours after its due time.
 - A reply or booking stops pending previews for that quote, even if the stop arrives before the quote. An opt-out also blocks future quotes for that customer in the same office.
-- The queue treats `accepted`, `declined` and `changes_requested` as replies. The event log keeps the exact decision. Use a new quote ID and explicit permission for a revised offer.
+- The queue stops on `accepted`, `declined`, `changes_requested` or a manual `closed` event. The event log keeps the exact decision. Use a new quote ID and explicit permission for a revised offer.
 - An event retry preserves the original schedule. A different event ID for the same quote cannot reopen it. Conflicting IDs are rejected.
 - Concurrent workers serialize local decisions. This demonstration assumes a trusted office ID and an accurate clock. It includes no authentication or external message delivery.
 
