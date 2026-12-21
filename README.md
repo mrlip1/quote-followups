@@ -22,6 +22,10 @@ For the booking step, [see what happens when two customers choose the same time]
 
 [See the eight-row import example](import/). Two offices share a quote number, one row is a duplicate and two rows disagree on the price. Check the clean JSON and the report for every input row.
 
+## Check stock before sending an alert
+
+[See the restock preview and all six price checks](stock/). A missing stock field and a retry after restart produce no extra alerts.
+
 ## Watch on a phone
 
 [Square clip](https://raw.githubusercontent.com/mrlip1/quote-followups/main/clips/square.mp4) · [Vertical clip](https://raw.githubusercontent.com/mrlip1/quote-followups/main/clips/vertical.mp4) · [How we chose these 19 seconds](clips/)

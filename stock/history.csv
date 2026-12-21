@@ -1,0 +1,7 @@
+checked_utc,sku,in_stock,price_usd,result
+2026-12-01T10:00:00Z,MUG-12,yes,28.00,baseline
+2026-12-01T10:05:00Z,MUG-12,,28.00,incomplete
+2026-12-01T10:10:00Z,MUG-12,yes,28.00,same stock
+2026-12-01T10:15:00Z,MUG-12,no,28.00,sold out
+2026-12-01T10:20:00Z,MUG-12,yes,24.50,restocked
+2026-12-01T10:25:00Z,MUG-12,yes,24.50,same stock
