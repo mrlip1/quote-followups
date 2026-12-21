@@ -8,6 +8,12 @@ The demo creates four fictional quotes, plans eight reminders and replays bookin
 
 [![Two independent offices after a reply, a booking and an opt-out](example.png)](https://raw.githubusercontent.com/mrlip1/quote-followups/main/followups.mp4)
 
+## Watch on a phone
+
+[Square clip](https://raw.githubusercontent.com/mrlip1/quote-followups/main/clips/square.mp4) · [Vertical clip](https://raw.githubusercontent.com/mrlip1/quote-followups/main/clips/vertical.mp4) · [How we chose these 19 seconds](clips/)
+
+For a working integration, [order a field mapping and reminder queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). The service covers one input format and a replay against fictional events. You control hosting and sending.
+
 ## Try it locally
 
 Run from this directory with Python 3.10+ and its standard library.
