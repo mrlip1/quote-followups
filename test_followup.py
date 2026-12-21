@@ -1,10 +1,12 @@
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from demo import scenes
+from demo import decisions, scenes
 from followup import Conflict, Ledger, Result
 
 T = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
@@ -84,6 +86,36 @@ class FollowUpTests(unittest.TestCase):
             self.assertEqual(issue(s, at=later(1)).affected, 0)
             self.assertEqual(s.counts("A"), {})
 
+    def test_quote_decisions_stop_only_the_matching_quote(self):
+        decisions = ("accepted", "declined", "changes_requested")
+        with Ledger(self.path) as s:
+            for kind in decisions:
+                issue(s, event="issue_" + kind, quote=kind)
+                result = s.record("A", kind, kind, "p1", kind, at=later(2))
+                self.assertEqual(result, Result(kind, 2))
+            issue(s, event="revision", quote="q2", at=later(3))
+        with Ledger(self.path) as s:
+            for kind in decisions:
+                retry = s.record("A", kind, kind, "p1", kind, at=later(4))
+                self.assertEqual(retry, Result("duplicate"))
+            with self.assertRaises(Conflict):
+                s.record("A", "accepted", "declined", "p1", "accepted", at=later(4))
+            self.assertEqual(s.preview_due("A", at=later(27)), [("q2", 1)])
+            self.assertEqual(s.preview_due("A", at=later(75)), [("q2", 2)])
+            self.assertEqual(s.counts("A"), {"cancelled": 6, "previewed": 2})
+
+    def test_early_decision_and_late_approval_survive_restart(self):
+        with Ledger(self.path) as s:
+            s.record("A", "d", "declined", "p1", "q1", at=T)
+            issue(s, event="e2", quote="q2")
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q2", 1)])
+        with Ledger(self.path) as s:
+            self.assertEqual(issue(s, at=later(25)).affected, 0)
+            decision = s.record("A", "a", "accepted", "p1", "q2", at=later(26))
+            self.assertEqual(decision, Result("accepted", 1))
+            self.assertEqual(s.preview_due("A", at=later(72)), [])
+            self.assertEqual(s.counts("A"), {"cancelled": 1, "previewed": 1})
+
     def test_missing_or_malformed_input_cannot_create_jobs(self):
         with Ledger(self.path) as s:
             for bad in [
@@ -136,6 +168,21 @@ class FollowUpTests(unittest.TestCase):
         self.assertEqual(len(frames), 4)
         self.assertIn("7 cancelled", frames[-1][-1])
         self.assertIn("0 messages sent", frames[-1][-1])
+
+    def test_decision_demo_shows_the_recorded_outcomes(self):
+        with redirect_stdout(StringIO()) as output:
+            decisions(self.path)
+        lines = output.getvalue().splitlines()
+        self.assertEqual(
+            [" ".join(row.split()) for row in lines[1:-1]],
+            [
+                "Q-201 accepted previewed cancelled",
+                "Q-202 declined cancelled cancelled",
+                "Q-203 changes requested cancelled cancelled",
+                "Q-204 open previewed previewed",
+            ],
+        )
+        self.assertIn("duplicate", lines[-1])
 
 
 if __name__ == "__main__":

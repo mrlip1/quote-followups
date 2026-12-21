@@ -1,4 +1,4 @@
-"""Four scenes for a short terminal recording, using only synthetic IDs."""
+"""Replay fictional quotes, customer decisions and reminder cancellations."""
 
 import argparse
 import sys
@@ -10,6 +10,39 @@ from tempfile import TemporaryDirectory
 from followup import Ledger
 
 START = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
+
+
+def decisions(path):
+    """Four fictional quotes. The first approval arrives between the two previews."""
+    quotes = ("Q-201", "Q-202", "Q-203", "Q-204")
+    with Ledger(path) as store:
+        for quote in quotes:
+            store.record("A", quote, "issued", "C1", quote, at=START, consent=True)
+        store.record("A", "d", "declined", "C1", "Q-202", at=START + timedelta(hours=2))
+        store.record(
+            "A", "r", "changes_requested", "C1", "Q-203", at=START + timedelta(hours=3)
+        )
+        store.preview_due("A", at=START + timedelta(hours=24))
+        store.record(
+            "A", "a", "accepted", "C1", "Q-201", at=START + timedelta(hours=26)
+        )
+
+    with Ledger(path) as store:
+        retry = store.record(
+            "A", "a", "accepted", "C1", "Q-201", at=START + timedelta(hours=27)
+        )
+        store.preview_due("A", at=START + timedelta(hours=72))
+        rows = store.db.execute(
+            """SELECT r.quote, COALESCE(e.kind, 'open'), r.status, later.status
+               FROM reminders r JOIN reminders later USING (org, quote)
+               LEFT JOIN events e
+                 ON r.org=e.org AND r.quote=e.quote AND e.kind!='issued'
+               WHERE r.org='A' AND r.step=1 AND later.step=2 ORDER BY r.quote"""
+        )
+        print("Quote    Decision             24 hours     72 hours")
+        for quote, decision, first, second in rows:
+            print(f"{quote:<9}{decision.replace('_', ' '):<21}{first:<13}{second}")
+        print(f"Approval retry marked {retry.status} after restart. No messages sent.")
 
 
 def scenes(path):
@@ -135,14 +168,20 @@ def scenes(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
         "--play", action="store_true", help="show four timed terminal scenes"
+    )
+    modes.add_argument(
+        "--decisions", action="store_true", help="compare decisions across a restart"
     )
     args = parser.parse_args()
     live = args.play and sys.stdout.isatty()
     with TemporaryDirectory(
         prefix="quotes-", dir=Path(__file__).resolve().parent
     ) as folder:
+        if args.decisions:
+            return decisions(Path(folder) / "demo.db")
         for i, (title, rows, summary) in enumerate(scenes(Path(folder) / "demo.db"), 1):
             if live:
                 print("\033[2J\033[H", end="")

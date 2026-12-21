@@ -8,6 +8,7 @@ from datetime import datetime
 
 DAY = 86_400
 DELAYS = (DAY, 3 * DAY)
+DECISIONS = ("accepted", "declined", "changes_requested")
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}")
 
 SCHEMA = """
@@ -80,7 +81,7 @@ class Ledger:
         check_id(org, "organization")
         check_id(event, "event")
         check_id(customer, "customer")
-        if kind not in ("issued", "replied", "booked", "opted_out"):
+        if kind not in ("issued", "replied", "booked", "opted_out", *DECISIONS):
             raise ValueError("Unknown event type")
         if kind != "opted_out":
             check_id(quote, "quote")
@@ -143,13 +144,18 @@ class Ledger:
                     )
                 return Result("scheduled", len(DELAYS))
 
+            # Keep the exact decision in events. For the existing queue schema,
+            # clicking a decision in a customer portal counts as a reply.
+            state = "replied" if kind in DECISIONS else kind
             # Keep a stop even if delivery order put it ahead of the original quote.
             if not current:
-                sql("INSERT INTO quotes VALUES (?,?,?,?)", (org, quote, customer, kind))
+                sql(
+                    "INSERT INTO quotes VALUES (?,?,?,?)", (org, quote, customer, state)
+                )
             elif current[1] == "open":
                 sql(
                     "UPDATE quotes SET state=? WHERE org=? AND quote=?",
-                    (kind, org, quote),
+                    (state, org, quote),
                 )
             else:
                 return Result("already_stopped")

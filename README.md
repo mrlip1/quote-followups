@@ -12,7 +12,20 @@ The demo creates four fictional quotes, plans eight reminders and replays bookin
 
 [Square clip](https://raw.githubusercontent.com/mrlip1/quote-followups/main/clips/square.mp4) · [Vertical clip](https://raw.githubusercontent.com/mrlip1/quote-followups/main/clips/vertical.mp4) · [How we chose these 19 seconds](clips/)
 
-For a working integration, [order a field mapping and reminder queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). The service covers one input format and a replay against fictional events. You control hosting and sending.
+## What if a customer accepts online without replying?
+
+An approval at hour 26 cancels the 72-hour reminder. The earlier preview stays in the record. A second quote for the same customer keeps its own schedule.
+
+Run `python3 -B demo.py --decisions` to check four fictional quotes for one customer. The demo reads the results from SQLite after a restart and a repeated approval.
+
+| Quote | Customer action | 24 hours | 72 hours |
+|---|---|---|---|
+| Q-201 | Accepted at hour 26 | Previewed | Cancelled |
+| Q-202 | Declined at hour 2 | Cancelled | Cancelled |
+| Q-203 | Requested changes at hour 3 | Cancelled | Cancelled |
+| Q-204 | Still considering | Previewed | Previewed |
+
+For a working integration, [order a field mapping and reminder queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional examples of the events your system emits, including any decisions made in a portal. The service covers one input format, two delays and a replay. You control hosting and sending.
 
 ## Try it locally
 
@@ -30,6 +43,7 @@ The second command presents four timed scenes in about 21 seconds. Use a termina
 
 - A quote needs a stable customer ID, a quote ID and explicit permission. It schedules two previews, after 24 and 72 hours. A preview expires 24 hours after its due time.
 - A reply or booking stops pending previews for that quote, even if the stop arrives before the quote. An opt-out also blocks future quotes for that customer in the same office.
+- The queue treats `accepted`, `declined` and `changes_requested` as replies. The event log keeps the exact decision. Use a new quote ID and explicit permission for a revised offer.
 - An event retry preserves the original schedule. A different event ID for the same quote cannot reopen it. Conflicting IDs are rejected.
 - Concurrent workers serialize local decisions. This demonstration assumes a trusted office ID and an accurate clock. It includes no authentication or external message delivery.
 
