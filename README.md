@@ -16,6 +16,8 @@ Run `python3 -B demo.py --report` for the same snapshot, taken 27 hours after is
 
 [Order a queue with CSV export for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional events in one format, two reminder delays and your time zone. You control hosting and delivery.
 
+For the booking step, [see what happens when two customers choose the same time](booking/).
+
 ## Check a CSV before sending reminders
 
 [See the eight-row import example](import/). Two offices share a quote number, one row is a duplicate and two rows disagree on the price. Check the clean JSON and the report for every input row.
