@@ -1,0 +1,26 @@
+[
+  {
+    "office": "North",
+    "quote_id": "001",
+    "item": "Fitting, large",
+    "amount": "86.50"
+  },
+  {
+    "office": "South",
+    "quote_id": "001",
+    "item": "Repair",
+    "amount": "75.00"
+  },
+  {
+    "office": "South",
+    "quote_id": "003",
+    "item": "Inspection",
+    "amount": "50.00"
+  },
+  {
+    "office": "South",
+    "quote_id": "004",
+    "item": "Filter",
+    "amount": "35.00"
+  }
+]

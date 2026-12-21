@@ -8,6 +8,10 @@ The demo creates four fictional quotes, plans eight reminders and replays bookin
 
 [![Two independent offices after a reply, a booking and an opt-out](example.png)](https://raw.githubusercontent.com/mrlip1/quote-followups/main/followups.mp4)
 
+## Check a CSV before sending reminders
+
+[See the eight-row import example](import/). Two offices share a quote number, one row is a duplicate and two rows disagree on the price. Check the clean JSON and the report for every input row.
+
 ## Watch on a phone
 
 [Square clip](https://raw.githubusercontent.com/mrlip1/quote-followups/main/clips/square.mp4) · [Vertical clip](https://raw.githubusercontent.com/mrlip1/quote-followups/main/clips/vertical.mp4) · [How we chose these 19 seconds](clips/)

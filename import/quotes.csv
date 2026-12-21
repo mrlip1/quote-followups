@@ -1,0 +1,9 @@
+office,quote_id,item,amount
+North,001,"Fitting, large",86.50
+South,001,Repair,75.00
+North,001,"Fitting, large",86.50
+North,002,Repair,110.00
+South,003,Inspection,50.00
+North,002,Repair,120.00
+North,,Repair,70.00
+South,004,Filter,35.00

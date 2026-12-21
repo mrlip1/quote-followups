@@ -1,0 +1,54 @@
+{
+  "key": [
+    "office",
+    "quote_id"
+  ],
+  "input_rows": 8,
+  "counts": {
+    "kept": 4,
+    "duplicate": 1,
+    "conflict": 2,
+    "missing_key": 1
+  },
+  "rows": [
+    {
+      "record": 1,
+      "result": "kept",
+      "output_record": 1
+    },
+    {
+      "record": 2,
+      "result": "kept",
+      "output_record": 2
+    },
+    {
+      "record": 3,
+      "result": "duplicate",
+      "same_as": 1
+    },
+    {
+      "record": 4,
+      "result": "conflict",
+      "group_start": 4
+    },
+    {
+      "record": 5,
+      "result": "kept",
+      "output_record": 3
+    },
+    {
+      "record": 6,
+      "result": "conflict",
+      "group_start": 4
+    },
+    {
+      "record": 7,
+      "result": "missing_key"
+    },
+    {
+      "record": 8,
+      "result": "kept",
+      "output_record": 4
+    }
+  ]
+}
