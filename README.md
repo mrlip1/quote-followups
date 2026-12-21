@@ -26,6 +26,10 @@ For the booking step, [see what happens when two customers choose the same time]
 
 [See the restock preview and all six price checks](stock/). A missing stock field and a retry after restart produce no extra alerts.
 
+## Print a dispatch sheet for each trip
+
+[Compare two delivery runs](dispatch/). Swapping two shipments keeps each trip on its own side of the depot. The CSV lists all six shipment IDs, what to drop and how many crates remain after each stop.
+
 ## Watch on a phone
 
 [Square clip](https://raw.githubusercontent.com/mrlip1/quote-followups/main/clips/square.mp4) · [Vertical clip](https://raw.githubusercontent.com/mrlip1/quote-followups/main/clips/vertical.mp4) · [How we chose these 19 seconds](clips/)
