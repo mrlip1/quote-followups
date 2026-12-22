@@ -1,5 +1,22 @@
 # Quote follow-ups
 
+## Should a late reminder still go out?
+
+A quote expires at 11:00. Its reminder was due at 09:00, but your scheduler comes back at noon. The queue cancels that reminder. Another quote for the same customer stays on schedule.
+
+[Check the four quotes in expiry.csv](expiry.csv) or run `python3 -B demo.py --expiry`. The office issued all four at 09:00 UTC on December 1. The first check ran 27 hours later, after a restart and a repeated event for Q-207.
+
+| Quote | Valid until (UTC) | First reminder | Second reminder |
+|---|---|---|---|
+| Q-206 | Dec 2 at 09:00 | Due at expiry, skipped | Cancelled |
+| Q-207 | Dec 2 at 11:00 | Cancelled on restart | Cancelled |
+| Q-208 | Dec 4 at 09:00 | Previewed | Due at expiry, skipped |
+| Q-209 | Dec 5 at 09:00 | Previewed | Due Dec 4 at 09:00 |
+
+These are fictional quotes. Every preview stays on the machine. [Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc) with a sample event, your time zone and two delays. Use made-up customer details.
+
+## What happens when two offices use the same quote number?
+
 Two offices both issue quote Q-101. The customer at office A replies. Which reminders should office B still see?
 
 [Watch the 28-second run](https://raw.githubusercontent.com/mrlip1/quote-followups/main/followups.mp4) or [read the scheduling logic](followup.py).
@@ -13,8 +30,6 @@ The demo creates four fictional quotes, plans eight reminders and replays bookin
 [Open the sample CSV](reminders.csv). One customer has five quotes. Only **Q-204** has a reminder due on December 4 at 09:00 UTC. The customer accepted one quote, declined another and asked for changes to a third. The office closed the fifth.
 
 Run `python3 -B demo.py --report` for the same snapshot, taken 27 hours after issue, after a restart and a repeated approval. Each row shows the first reason follow-ups stopped, or `open` if none did. The last column shows the earliest pending reminder. A preview stays local. Reading the report never sends a message or removes a reminder.
-
-[Order a queue with CSV export for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional events in one format, two reminder delays and your time zone. You control hosting and delivery.
 
 For the booking step, [see what happens when two customers choose the same time](booking/).
 
@@ -65,7 +80,8 @@ The second command presents four timed scenes in about 21 seconds. Use a termina
 
 ## Rules used in this example
 
-- A quote needs a stable customer ID, a quote ID and explicit permission. It schedules two previews, after 24 and 72 hours. A preview expires 24 hours after its due time.
+- A quote needs a stable customer ID, a quote ID and explicit permission. The two reminder times are 24 and 72 hours after receipt. The queue skips any reminder that is at least 24 hours late.
+- An `issued` event can include `expires_at`, a timezone-aware datetime with whole-second precision. Both the due time and the actual check must be strictly before expiry. An expired quote needs no separate closing event. Use a new quote ID to change the deadline. Without a deadline, the original schedule applies.
 - A reply or booking stops pending previews for that quote, even if the stop arrives before the quote. An opt-out also blocks future quotes for that customer in the same office.
 - The queue stops on `accepted`, `declined`, `changes_requested` or a manual `closed` event. The event log keeps the exact decision. Use a new quote ID and explicit permission for a revised offer.
 - An event retry preserves the original schedule. A different event ID for the same quote cannot reopen it. Conflicting IDs are rejected.

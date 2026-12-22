@@ -1,0 +1,5 @@
+quote,expires_utc,checked_utc,follow_up,reminder_1,reminder_2,next_due_utc
+Q-206,2026-12-02T09:00:00Z,2026-12-02T12:00:00Z,expired,cancelled,cancelled,
+Q-207,2026-12-02T11:00:00Z,2026-12-02T12:00:00Z,expired,cancelled,cancelled,
+Q-208,2026-12-04T09:00:00Z,2026-12-02T12:00:00Z,open,previewed,cancelled,
+Q-209,2026-12-05T09:00:00Z,2026-12-02T12:00:00Z,open,previewed,pending,2026-12-04T09:00:00Z

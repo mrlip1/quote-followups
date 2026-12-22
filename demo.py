@@ -1,6 +1,7 @@
 """Replay fictional quotes, customer decisions and reminder cancellations."""
 
 import argparse
+import csv
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -10,6 +11,64 @@ from tempfile import TemporaryDirectory
 from followup import Ledger
 
 START = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
+
+
+def expiry(path):
+    """Replay the first check after 27 hours offline."""
+    limits = {
+        f"Q-{n}": START + timedelta(hours=hours)
+        for n, hours in enumerate((24, 26, 72, 96), start=206)
+    }
+    with Ledger(path) as store:
+        for quote, cutoff in limits.items():
+            store.record(
+                "A",
+                quote,
+                "issued",
+                "C1",
+                quote,
+                at=START,
+                consent=True,
+                expires_at=cutoff,
+            )
+
+    check = START + timedelta(hours=27)
+    with Ledger(path) as store:
+        store.record(
+            "A",
+            "Q-207",
+            "issued",
+            "C1",
+            "Q-207",
+            at=check,
+            consent=True,
+            expires_at=limits["Q-207"],
+        )
+        store.preview_due("A", at=check)
+        writer = csv.writer(sys.stdout, lineterminator="\n")
+        writer.writerow(
+            (
+                "quote",
+                "expires_utc",
+                "checked_utc",
+                "follow_up",
+                "reminder_1",
+                "reminder_2",
+                "next_due_utc",
+            )
+        )
+        for quote, _, state, first, second, due in store.report_rows("A", at=check):
+            writer.writerow(
+                (
+                    quote,
+                    limits[quote].strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    check.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    state,
+                    first,
+                    second,
+                    due,
+                )
+            )
 
 
 def decisions(path, *, report=False):
@@ -182,11 +241,18 @@ def main():
         action="store_true",
         help="print the pending and stopped quotes as CSV at hour 27",
     )
+    modes.add_argument(
+        "--expiry",
+        action="store_true",
+        help="compare quote cutoffs after a late restart",
+    )
     args = parser.parse_args()
     live = args.play and sys.stdout.isatty()
     with TemporaryDirectory(
         prefix="quotes-", dir=Path(__file__).resolve().parent
     ) as folder:
+        if args.expiry:
+            return expiry(Path(folder) / "demo.db")
         if args.decisions or args.report:
             return decisions(Path(folder) / "demo.db", report=args.report)
         for i, (title, rows, summary) in enumerate(scenes(Path(folder) / "demo.db"), 1):

@@ -5,7 +5,7 @@ import re
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
 DAY = 86_400
 DELAYS = (DAY, 3 * DAY)
@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS quotes (
         CHECK (state IN ('open', 'replied', 'booked', 'opted_out', 'no_consent')),
     PRIMARY KEY (org, quote)
 );
+CREATE TABLE IF NOT EXISTS deadlines (
+    org TEXT, quote TEXT, expires_at INTEGER NOT NULL,
+    PRIMARY KEY (org, quote),
+    FOREIGN KEY (org, quote) REFERENCES quotes(org, quote)
+);
 CREATE TABLE IF NOT EXISTS reminders (
     org TEXT, quote TEXT, step INTEGER, due INTEGER NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('pending', 'cancelled', 'previewed', 'expired')),
@@ -35,6 +40,7 @@ CREATE TABLE IF NOT EXISTS reminders (
 );
 CREATE INDEX IF NOT EXISTS upcoming ON reminders(org, due) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS stops ON events(org, quote) WHERE kind != 'issued';
+CREATE INDEX IF NOT EXISTS issues ON events(org, quote) WHERE kind = 'issued';
 """
 
 
@@ -78,7 +84,18 @@ class Ledger:
             self.db.execute("BEGIN IMMEDIATE")
             yield self.db.execute
 
-    def record(self, org, event, kind, customer, quote=None, *, at, consent=None):
+    def record(
+        self,
+        org,
+        event,
+        kind,
+        customer,
+        quote=None,
+        *,
+        at,
+        consent=None,
+        expires_at=None,
+    ):
         """'at' is receipt time. Redeliveries may have a different receipt time."""
         check_id(org, "organization")
         check_id(event, "event")
@@ -91,10 +108,23 @@ class Ledger:
             raise ValueError("An opt-out applies to the customer across all quotes")
         if consent is not None and (kind != "issued" or type(consent) is not bool):
             raise ValueError("Only a quote can carry explicit boolean consent")
+        if expires_at is not None and kind != "issued":
+            raise ValueError("Only an issued quote can carry an expiry time")
+        cutoff = timestamp(expires_at) if expires_at is not None else None
         now = timestamp(at)
         body = kind, customer, quote, consent
 
         with self._write() as sql:
+            if kind == "issued":
+                # A retry with a fresh event ID must not extend the original offer.
+                issued = sql(
+                    """SELECT d.expires_at FROM events e
+                       LEFT JOIN deadlines d USING (org, quote)
+                       WHERE e.org=? AND e.quote=? AND e.kind='issued' LIMIT 1""",
+                    (org, quote),
+                ).fetchone()
+                if issued and issued[0] != cutoff:
+                    raise Conflict("Changed expiry requires a new quote ID")
             previous = sql(
                 """SELECT kind, customer, quote, consent FROM events
                               WHERE org=? AND event_id=?""",
@@ -128,23 +158,44 @@ class Ledger:
                 raise Conflict("Quote ID already belongs to another customer")
 
             if kind == "issued":
+                if not current:
+                    blocked = sql(
+                        "SELECT 1 FROM opt_outs WHERE org=? AND customer=?",
+                        (org, customer),
+                    ).fetchone()
+                    state = (
+                        "opted_out" if blocked else "open" if consent else "no_consent"
+                    )
+                    sql(
+                        "INSERT INTO quotes VALUES (?,?,?,?)",
+                        (org, quote, customer, state),
+                    )
+                # A stop can create a quote before its first issue event arrives.
+                if not issued and cutoff is not None:
+                    sql("INSERT INTO deadlines VALUES (?,?,?)", (org, quote, cutoff))
                 if current:
                     return Result("existing")
-                blocked = sql(
-                    "SELECT 1 FROM opt_outs WHERE org=? AND customer=?", (org, customer)
-                ).fetchone()
-                state = "opted_out" if blocked else "open" if consent else "no_consent"
-                sql(
-                    "INSERT INTO quotes VALUES (?,?,?,?)", (org, quote, customer, state)
-                )
                 if state != "open":
                     return Result(state)
+                scheduled = 0
                 for step, delay in enumerate(DELAYS, start=1):
+                    due = now + delay
+                    valid = cutoff is None or due < cutoff
+                    scheduled += int(valid)
                     sql(
-                        "INSERT INTO reminders VALUES (?,?,?,?,'pending',NULL)",
-                        (org, quote, step, now + delay),
+                        "INSERT INTO reminders VALUES (?,?,?,?,?,?)",
+                        (
+                            org,
+                            quote,
+                            step,
+                            due,
+                            "pending" if valid else "cancelled",
+                            None if valid else now,
+                        ),
                     )
-                return Result("scheduled", len(DELAYS))
+                if not scheduled:
+                    return Result("expired" if cutoff <= now else "outside_validity")
+                return Result("scheduled", scheduled)
 
             # Keep the exact decision in events. For the existing queue schema,
             # a portal decision or closing a case stops the queue like a reply.
@@ -174,6 +225,13 @@ class Ledger:
         now = timestamp(at)
         previews = []
         with self._write() as sql:
+            # A reminder can be due before expiry but picked up after a restart.
+            sql(
+                """UPDATE reminders SET status='cancelled', decided_at=?
+                   WHERE org=? AND status='pending' AND quote IN
+                   (SELECT quote FROM deadlines WHERE org=? AND expires_at<=?)""",
+                (now, org, org, now),
+            )
             rows = sql(
                 """SELECT r.quote, r.step, r.due FROM reminders r
                           JOIN quotes q USING (org, quote)
@@ -196,28 +254,38 @@ class Ledger:
                     previews.append((quote, step))
         return previews
 
-    def report_rows(self, org):
+    def report_rows(self, org, *, at=None):
         """Read one office's queue without consuming any reminders."""
         check_id(org, "organization")
+        now = timestamp(at if at is not None else datetime.now(timezone.utc))
         return self.db.execute(
-            """SELECT q.quote, q.customer,
-                      CASE WHEN q.state='replied' THEN
+            """WITH schedule AS (
+                   SELECT q.org, q.quote, q.customer, q.state, r.step, r.due,
+                          d.expires_at<=:now AS expired,
+                          CASE WHEN r.status='pending' AND d.expires_at<=:now
+                               THEN 'cancelled' ELSE r.status END AS status
+                   FROM quotes q LEFT JOIN reminders r USING (org, quote)
+                   LEFT JOIN deadlines d USING (org, quote)
+                   WHERE q.org=:org
+               )
+               SELECT q.quote, q.customer,
+                      CASE WHEN q.state='open' AND q.expired THEN 'expired'
+                           WHEN q.state='replied' THEN
                           (SELECT e.kind FROM events e
                            WHERE e.org=q.org AND e.quote=q.quote AND e.kind!='issued'
                            ORDER BY e.rowid LIMIT 1)
                       ELSE q.state END,
-                      MAX(CASE WHEN r.step=1 THEN r.status END),
-                      MAX(CASE WHEN r.step=2 THEN r.status END),
+                      MAX(CASE WHEN q.step=1 THEN q.status END),
+                      MAX(CASE WHEN q.step=2 THEN q.status END),
                       strftime('%Y-%m-%dT%H:%M:%SZ',
-                               MIN(CASE WHEN r.status='pending' THEN r.due END),
+                               MIN(CASE WHEN q.status='pending' THEN q.due END),
                                'unixepoch')
-               FROM quotes q LEFT JOIN reminders r USING (org, quote)
-               WHERE q.org=? GROUP BY q.quote ORDER BY q.quote""",
-            (org,),
+               FROM schedule q GROUP BY q.quote ORDER BY q.quote""",
+            {"org": org, "now": now},
         )
 
-    def write_report(self, org, stream):
-        rows = self.report_rows(org)
+    def write_report(self, org, stream, *, at=None):
+        rows = self.report_rows(org, at=at)
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(
             (

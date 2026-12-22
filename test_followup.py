@@ -7,7 +7,7 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from demo import decisions, scenes
+from demo import decisions, expiry, scenes
 from followup import Conflict, Ledger, Result
 
 T = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
@@ -17,8 +17,26 @@ def later(hours):
     return T + timedelta(hours=hours)
 
 
-def issue(store, org="A", event="e1", quote="q1", customer="p1", consent=True, at=T):
-    return store.record(org, event, "issued", customer, quote, at=at, consent=consent)
+def issue(
+    store,
+    org="A",
+    event="e1",
+    quote="q1",
+    customer="p1",
+    consent=True,
+    at=T,
+    expires_at=None,
+):
+    return store.record(
+        org,
+        event,
+        "issued",
+        customer,
+        quote,
+        at=at,
+        consent=consent,
+        expires_at=expires_at,
+    )
 
 
 class FollowUpTests(unittest.TestCase):
@@ -152,6 +170,99 @@ class FollowUpTests(unittest.TestCase):
             issue(s)
             self.assertEqual(s.preview_due("A", at=later(73)), [("q1", 2)])
             self.assertEqual(s.counts("A"), {"expired": 1, "previewed": 1})
+
+    def test_cutoff_is_exclusive_and_local_to_one_office(self):
+        with Ledger(self.path) as s:
+            self.assertEqual(issue(s, expires_at=later(24)), Result("outside_validity"))
+            self.assertEqual(
+                issue(s, org="B", expires_at=later(72)), Result("scheduled", 1)
+            )
+        with Ledger(self.path) as s:
+            self.assertEqual(s.preview_due("A", at=later(24)), [])
+            self.assertEqual(s.preview_due("B", at=later(24)), [("q1", 1)])
+            self.assertEqual(s.preview_due("B", at=later(72)), [])
+            self.assertEqual(
+                next(s.report_rows("B", at=later(72)))[2:],
+                ("expired", "previewed", "cancelled", None),
+            )
+
+    def test_delayed_worker_and_read_only_report_agree_at_cutoff(self):
+        with Ledger(self.path) as s:
+            issue(s, expires_at=later(26))
+        with Ledger(self.path) as s:
+            before = next(s.report_rows("A", at=later(25)))
+            self.assertEqual(
+                before[2:], ("open", "pending", "cancelled", "2026-12-02T09:00:00Z")
+            )
+            row = next(s.report_rows("A", at=later(26)))
+            self.assertEqual(row[2:], ("expired", "cancelled", "cancelled", None))
+            self.assertEqual(s.counts("A"), {"pending": 1, "cancelled": 1})
+            self.assertEqual(s.preview_due("A", at=later(26)), [])
+            self.assertEqual(s.counts("A"), {"cancelled": 2})
+            self.assertEqual(next(s.report_rows("A", at=later(27))), row)
+            self.assertEqual(s.preview_due("A", at=later(25)), [])
+
+    def test_retry_cannot_move_or_remove_expiry(self):
+        with Ledger(self.path) as s:
+            issue(s, expires_at=later(26))
+        with Ledger(self.path) as s:
+            equivalent = later(26).astimezone(timezone(timedelta(hours=3)))
+            self.assertEqual(
+                issue(s, at=later(3), expires_at=equivalent), Result("duplicate")
+            )
+            for event in ("e1", "new"):
+                for cutoff in (None, later(25), later(90)):
+                    with (
+                        self.subTest(event=event, cutoff=cutoff),
+                        self.assertRaises(Conflict),
+                    ):
+                        issue(s, event=event, at=later(3), expires_at=cutoff)
+            self.assertEqual(
+                issue(s, event="new", expires_at=equivalent), Result("existing")
+            )
+            self.assertEqual(s.preview_due("A", at=later(27)), [])
+
+    def test_expired_intake_does_not_schedule_and_invalid_times_roll_back(self):
+        with Ledger(self.path) as s:
+            with self.assertRaises(ValueError):
+                issue(s, expires_at=T.replace(tzinfo=None))
+            with self.assertRaises(ValueError):
+                s.record("A", "book", "booked", "p1", "q1", at=T, expires_at=later(26))
+            self.assertEqual(issue(s, expires_at=T, at=later(2)), Result("expired"))
+            self.assertEqual(s.counts("A"), {"cancelled": 2})
+            self.assertEqual(s.preview_due("A", at=later(26)), [])
+
+    def test_early_reply_beats_expiry_and_does_not_reopen_on_retry(self):
+        with Ledger(self.path) as s:
+            s.record("A", "reply", "replied", "p1", "q1", at=T)
+            self.assertEqual(
+                issue(s, at=later(1), expires_at=later(50)), Result("existing")
+            )
+            self.assertEqual(
+                issue(s, at=later(2), expires_at=later(50)), Result("duplicate")
+            )
+            self.assertEqual(next(s.report_rows("A", at=later(51)))[2], "replied")
+            self.assertEqual(s.counts("A"), {})
+
+    def test_expiry_csv_matches_replay_and_next_check(self):
+        with redirect_stdout(StringIO()) as output:
+            expiry(self.path)
+        self.assertEqual(
+            output.getvalue(), Path(__file__).with_name("expiry.csv").read_text()
+        )
+        rows = list(csv.DictReader(StringIO(output.getvalue())))
+        self.assertEqual(
+            [r["quote"] for r in rows if r["follow_up"] == "expired"],
+            ["Q-206", "Q-207"],
+        )
+        self.assertEqual(
+            [r["quote"] for r in rows if r["reminder_1"] == "previewed"],
+            ["Q-208", "Q-209"],
+        )
+        self.assertEqual([r["quote"] for r in rows if r["next_due_utc"]], ["Q-209"])
+        with Ledger(self.path) as s:
+            self.assertEqual(s.preview_due("A", at=later(27)), [])
+            self.assertEqual(s.preview_due("A", at=later(72)), [("Q-209", 2)])
 
     def test_two_workers_cannot_both_consume_the_same_reminder(self):
         with Ledger(self.path) as s:
