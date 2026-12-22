@@ -31,7 +31,7 @@ The demo creates four fictional quotes, plans eight reminders and replays bookin
 
 Run `python3 -B demo.py --report` for the same snapshot, taken 27 hours after issue, after a restart and a repeated approval. Each row shows the first reason follow-ups stopped, or `open` if none did. The last column shows the earliest pending reminder. A preview stays local. Reading the report never sends a message or removes a reminder.
 
-For the booking step, [see what happens when two customers choose the same time](booking/).
+For the booking step, [try moving a 10:00 appointment to 10:30](booking/). If it would overlap another visit, the customer keeps the original time.
 
 ## Check a CSV before sending reminders
 

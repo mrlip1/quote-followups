@@ -1,4 +1,19 @@
-# Two customers choose 10:00. Who gets the appointment?
+# Can I move my appointment without losing it?
+
+**Yes. If the new slot is busy, the original booking stays in the calendar.** In this example, a customer has an hour booked at 10:00. Another visit runs from 11:00 to 11:30.
+
+| The operator tries to… | Result | Customer's appointment |
+|---|---|---|
+| Move the visit to 10:30 | It would overlap the 11:00 visit | 10:00–11:00 |
+| Move it to 11:30 | Confirmed, the 10:00 slot opens up | 11:30–12:30 |
+| Repeat the same move after reconnecting | Already moved | 11:30–12:30 |
+| Book someone else at 10:00 | Confirmed | 11:30–12:30 |
+
+The move happens in one database transaction. If a write fails halfway through, the original visit stays booked. If two customers ask to move to the same free slot, one moves and the other keeps their original time.
+
+[Order a booking page with Telegram alerts](https://promotedby.ai/marketplace/a-booking-page-and-telegram-alerts-for-one-local-fs4s) for a business with one calendar. Send your hours, time zone, prices and appointment lengths. Use fictional customer details.
+
+## Two customers choose 10:00. Who gets the appointment?
 
 **One booking is saved. The other customer needs a different time.** The booking result comes back after the database commits. A retry with the same request ID can check the original booking without creating a second one.
 
@@ -22,10 +37,10 @@ python3 -B -m unittest -v test_booking
 
 [The example](slots.py) starts two workers together, each using a separate connection to the same temporary SQLite file. A writer takes the lock before checking availability. A separate read checks which booking was actually saved. Either customer can win.
 
+For a move, pass the original request ID, a fresh ID and the new start in minutes after midnight. The duration stays the same. Retry a successful move with the same IDs and start. Use the replacement ID for any later change. The [tests](../test_booking.py) include competing moves, a simulated write failure and a retry after cancellation.
+
 The example covers one calendar and one fictional day. It makes no network requests, opens no real appointments and sends no messages.
 
-## Get a booking page for your business
+## What's included in the mobile booking page?
 
-[Order a mobile booking page with Telegram alerts](https://promotedby.ai/marketplace/a-booking-page-and-telegram-alerts-for-one-local-fs4s) for one calendar and up to ten services. Send your hours, time zone, prices and appointment lengths. The package includes source files, setup instructions and a test for competing bookings. You control hosting and add your own bot token on your server.
-
-The [Russian-language studio preview](https://primer.nazaezd.ru/) is a separate visual example. The checks above work offline.
+Customers can book one of up to ten services. Your team can view, move or cancel visits. You get the source, setup instructions and tests for competing bookings and rescheduling. You control hosting and add the Telegram bot token on your server.
