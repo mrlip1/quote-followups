@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfoNotFoundError
 
-from demo import decisions, expiry, scenes, weekend
+from demo import decisions, expiry, review, scenes, weekend
 from followup import Conflict, Ledger, Result
 
 T = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
@@ -45,6 +45,76 @@ class FollowUpTests(unittest.TestCase):
         folder = TemporaryDirectory(dir=Path(__file__).resolve().parent)
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "test.db"
+
+    def review_list(self, store, at, org="A"):
+        output = StringIO()
+        store.write_review(org, output, at=at)
+        return list(csv.DictReader(StringIO(output.getvalue())))
+
+    def test_review_sample_matches_after_restart(self):
+        with redirect_stdout(StringIO()) as output:
+            review(self.path)
+        self.assertEqual(
+            output.getvalue(), Path(__file__).with_name("review.csv").read_text()
+        )
+        with Ledger(self.path) as s:
+            self.assertEqual(s.counts("A"), {"previewed": 9, "expired": 1})
+            rows = self.review_list(s, later(120))
+            self.assertEqual(
+                [(r["quote"], r["reason"], r["review_from_utc"]) for r in rows],
+                [
+                    ("Q-400", "missed_final", "2026-12-05T09:00:00Z"),
+                    ("Q-401", "no_reply", "2026-12-06T09:00:00Z"),
+                ],
+            )
+            self.assertEqual(s.preview_due("A", at=later(120)), [])
+
+    def test_review_waits_a_day_from_actual_pickup_and_honors_quote_expiry(self):
+        with Ledger(self.path) as s:
+            issue(s, expires_at=later(115))
+            s.preview_due("A", at=later(24))
+            s.preview_due("A", at=later(90))
+        with Ledger(self.path) as s:
+            before = s.db.total_changes
+            self.assertEqual(self.review_list(s, later(114) - timedelta(seconds=1)), [])
+            for _ in range(2):
+                (row,) = self.review_list(s, later(114))
+                self.assertEqual(row["review_from_utc"], "2026-12-06T03:00:00Z")
+                self.assertEqual(row["reason"], "no_reply")
+            self.assertEqual(self.review_list(s, later(115)), [])
+            self.assertEqual(s.db.total_changes, before)
+
+    def test_missed_final_requires_queue_check_and_is_scoped_to_office(self):
+        with Ledger(self.path) as s:
+            for org in ("A", "B"):
+                issue(s, org=org)
+                s.preview_due(org, at=later(24))
+                self.assertEqual(self.review_list(s, later(96), org), [])
+                self.assertEqual(s.preview_due(org, at=later(96)), [])
+            s.record("A", "call", "staff_contact", "p1", "q1", at=later(96))
+            self.assertEqual(self.review_list(s, later(96)), [])
+            (row,) = self.review_list(s, later(96), "B")
+            self.assertEqual(row["reason"], "missed_final")
+            s.record("B", "stop", "opted_out", "p1", at=later(97))
+            self.assertEqual(self.review_list(s, later(97), "B"), [])
+
+    def test_staff_contact_stops_pending_previews_only_for_that_quote(self):
+        with Ledger(self.path) as s:
+            issue(s)
+            issue(s, event="e2", quote="q2")
+            s.preview_due("A", at=later(24))
+            result = s.record("A", "call", "staff_contact", "p1", "q1", at=later(25))
+            self.assertEqual(result, Result("staff_contact", 1))
+        with Ledger(self.path) as s:
+            result = s.record("A", "call", "staff_contact", "p1", "q1", at=later(26))
+            self.assertEqual(result.status, "duplicate")
+            self.assertEqual(s.preview_due("A", at=later(72)), [("q2", 2)])
+            self.assertEqual(next(s.report_rows("A", at=later(96)))[2], "staff_contact")
+            self.assertEqual(
+                [r["quote"] for r in self.review_list(s, later(96))], ["q2"]
+            )
+            s.record("A", "b", "booked", "p1", "q2", at=later(97))
+            self.assertEqual(self.review_list(s, later(97)), [])
 
     def test_retry_with_same_or_new_event_id_preserves_deadlines(self):
         with Ledger(self.path) as s:

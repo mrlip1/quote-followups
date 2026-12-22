@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 DAY = 86_400
 DELAYS = (DAY, 3 * DAY)
-DECISIONS = ("accepted", "declined", "changes_requested", "closed")
+DECISIONS = ("accepted", "declined", "changes_requested", "closed", "staff_contact")
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}")
 
 SCHEMA = """
@@ -222,7 +222,7 @@ class Ledger:
                 return Result("scheduled", scheduled)
 
             # Keep the exact decision in events. For the existing queue schema,
-            # a portal decision or closing a case stops the queue like a reply.
+            # a decision, closure or staff contact stops the queue like a reply.
             state = "replied" if kind in DECISIONS else kind
             # Keep a stop even if delivery order put it ahead of the original quote.
             if not current:
@@ -331,6 +331,34 @@ class Ledger:
                 "next_due_utc",
             )
         )
+        writer.writerows(rows)
+
+    def write_review(self, org, stream, *, at):
+        """List open quotes for staff inspection. Only a queue check can mark a miss."""
+        check_id(org, "organization")
+        now = timestamp(at)
+        # Use the actual pickup, even if the queue was closed at the due time.
+        # An expired reminder is a missed check, distinct from an expired quote.
+        rows = self.db.execute(
+            """WITH review AS (
+                   SELECT q.quote, q.customer,
+                          CASE r.status WHEN 'expired' THEN 'missed_final'
+                               ELSE 'no_reply' END AS reason,
+                          r.decided_at + CASE r.status WHEN 'expired' THEN 0
+                                              ELSE :day END AS ready
+                   FROM quotes q JOIN reminders r USING (org, quote)
+                   LEFT JOIN deadlines d USING (org, quote)
+                   WHERE q.org=:org AND q.state='open' AND r.step=2
+                     AND r.status IN ('expired', 'previewed')
+                     AND (d.expires_at IS NULL OR d.expires_at>:now)
+               )
+               SELECT quote, customer, reason,
+                      strftime('%Y-%m-%dT%H:%M:%SZ', ready, 'unixepoch')
+               FROM review WHERE ready<=:now ORDER BY ready, quote""",
+            {"org": org, "now": now, "day": DAY},
+        )
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(("quote", "customer", "reason", "review_from_utc"))
         writer.writerows(rows)
 
     def counts(self, org):

@@ -14,6 +14,44 @@ from followup import Ledger
 START = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
 
 
+def review(path):
+    """One missed check and one unanswered quote need different follow-ups."""
+    next_day = START + timedelta(days=1)
+    restart = START + timedelta(days=4)
+    check = restart + timedelta(days=1)
+    with Ledger(path) as store:
+        store.record("A", "i400", "issued", "C400", "Q-400", at=START, consent=True)
+        store.preview_due("A", at=next_day)
+        for n in range(401, 405):
+            store.record(
+                "A",
+                f"i{n}",
+                "issued",
+                f"C{n}",
+                f"Q-{n}",
+                at=next_day,
+                consent=True,
+                expires_at=check if n == 404 else None,
+            )
+        store.preview_due("A", at=next_day + timedelta(days=1))
+
+    with Ledger(path) as store:
+        store.preview_due("A", at=restart)
+        store.record(
+            "A", "reply", "replied", "C402", "Q-402", at=restart + timedelta(hours=1)
+        )
+        store.record(
+            "A",
+            "call",
+            "staff_contact",
+            "C403",
+            "Q-403",
+            at=restart + timedelta(hours=2),
+        )
+    with Ledger(path) as store:
+        store.write_review("A", sys.stdout, at=check)
+
+
 def weekend(path):
     """Restart a New York queue across the November clock change."""
     ny = ZoneInfo("America/New_York")
@@ -289,11 +327,16 @@ def main():
     modes.add_argument(
         "--weekend", action="store_true", help="check a Friday close and Monday restart"
     )
+    modes.add_argument(
+        "--review", action="store_true", help="list open quotes for staff review as CSV"
+    )
     args = parser.parse_args()
     live = args.play and sys.stdout.isatty()
     with TemporaryDirectory(
         prefix="quotes-", dir=Path(__file__).resolve().parent
     ) as folder:
+        if args.review:
+            return review(Path(folder) / "demo.db")
         if args.weekend:
             return weekend(Path(folder) / "demo.db")
         if args.expiry:

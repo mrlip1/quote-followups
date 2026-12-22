@@ -1,5 +1,21 @@
 # Quote follow-ups
 
+## Which quotes need a person?
+
+Five quotes went into the queue. **Two need review.** Open [the two-row CSV](review.csv) to see which ones and when they first needed attention.
+
+| Quote | What happened | Staff review |
+|---|---|---|
+| Q-400 | The queue restarted a day late and skipped the last reminder | Check the missed reminder |
+| Q-401 | A day passed after the second preview with no reply on record | Check the conversation |
+| Q-402 | The customer replied | Off the list |
+| Q-403 | A salesperson logged a call | Off the list |
+| Q-404 | The quote expired as the report ran | Off the list |
+
+Run `python3 -B demo.py --review` to reproduce the December 6 report. The list is for your team. It never schedules a third reminder. A preview means the queue prepared a reminder. Check your delivery records before contacting anyone.
+
+All examples use fictional quotes. Previews stay on your machine. [Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc) with a fictional sample event, your time zone, weekday hours and two delays.
+
 ## Which reminder is still due on Monday?
 
 Three reminders fall due at closing time on Friday. The New York office reopens at 09:00 on Monday. **Only Q-303 gets a preview.**
@@ -11,8 +27,6 @@ Three reminders fall due at closing time on Friday. The New York office reopens 
 | Q-303 | The quote is still open | Skip Friday's reminder and preview Sunday's |
 
 [Check the three snapshots](weekend.csv) or run `python3 -B demo.py --weekend`. The clocks went back an hour on Sunday. At 08:59 local time the queue still holds the second reminder. Repeating the 09:00 check produces no duplicates.
-
-All examples use fictional quotes. Previews stay on your machine. [Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc) with a fictional sample event, your time zone, weekday hours and two delays.
 
 ## Should a late reminder still go out?
 
@@ -97,7 +111,8 @@ The second command presents four timed scenes in about 21 seconds. Use a termina
 - A closed office can still receive replies and cancellations. Check the queue again during office hours. The report's `next_due_utc` is the original due time, which may fall outside the window. Waiting never extends a quote or resets a reminder's age.
 - An `issued` event can include `expires_at`, a timezone-aware datetime with whole-second precision. Both the due time and the actual check must be strictly before expiry. An expired quote needs no separate closing event. Use a new quote ID to change the deadline. Without a deadline, the original schedule applies.
 - A reply or booking stops pending previews for that quote, even if the stop arrives before the quote. An opt-out also blocks future quotes for that customer in the same office.
-- The queue stops on `accepted`, `declined`, `changes_requested` or a manual `closed` event. The event log keeps the exact decision. Use a new quote ID and explicit permission for a revised offer.
+- The queue stops on `accepted`, `declined`, `changes_requested`, a manual `closed` event or a `staff_contact` event such as a logged call. The event log keeps the exact reason. Use a new quote ID and explicit permission for a revised offer.
+- After checking the queue, call `store.write_review("A", stream, at=now)` for a fresh CSV. A missed last reminder appears as `missed_final` when the queue marks it too late. Otherwise `no_reply` starts 24 hours after the actual second preview. Only open, unexpired quotes appear. A stop removes the quote from the next export. A saved CSV is a snapshot.
 - An event retry preserves the original schedule. A different event ID for the same quote cannot reopen it. Conflicting IDs are rejected.
 - Concurrent workers serialize local decisions. This demonstration assumes a trusted office ID and an accurate clock. It includes no authentication or external message delivery.
 
