@@ -17,9 +17,15 @@ class StockTests(unittest.TestCase):
         self.db = Path(folder.name) / "check.db"
         self.now = datetime(2026, 12, 1, 10, tzinfo=timezone.utc)
 
-    def check(self, minute, available, cents=700, sku="A"):
+    def check(self, minute, available, cents=700, sku="A", *, below=None):
         when = self.now + timedelta(minutes=minute)
-        return observe(self.db, sku, when, {"available": available, "cents": cents})
+        return observe(
+            self.db,
+            sku,
+            when,
+            {"available": available, "cents": cents},
+            below_cents=below,
+        )
 
     def history(self):
         output = StringIO()
@@ -52,6 +58,69 @@ class StockTests(unittest.TestCase):
         self.assertFalse(self.check(6, True))
         self.assertFalse(self.check(7, False))
         self.assertTrue(self.check(8, True))
+
+    def test_price_preview_and_published_history(self):
+        self.assertEqual(
+            replay(self.db, price_alert=True),
+            [
+                (
+                    "In stock below USD 25.00 · Blue mug, 12 oz\n"
+                    "USD 24.50 · 2026-12-01 11:20 UTC\n"
+                    "https://shop.example/products/mug-12"
+                )
+            ],
+        )
+        self.assertEqual(replay(self.db, price_alert=True), [])
+        self.assertEqual(
+            self.history(),
+            Path(__file__).with_name("stock").joinpath("price.csv").read_text(),
+        )
+
+    def test_price_rearms_only_after_a_confirmed_exit(self):
+        self.assertFalse(self.check(0, True, 500, below=700))
+        self.assertFalse(self.check(1, False, None, below=700))
+        self.assertFalse(self.check(2, True, 600, below=700))
+        self.assertFalse(self.check(3, False, 500, below=700))
+        self.assertFalse(self.check(4, None, 400, below=700))
+        self.assertTrue(self.check(5, True, 500, below=700))
+        self.assertFalse(self.check(6, True, 700, below=700))
+        self.assertTrue(self.check(7, True, 699, below=700))
+        self.assertFalse(self.check(8, True, 0, below=700))
+        self.assertFalse(self.check(9, True, 701, below=700))
+        self.assertTrue(self.check(10, True, 0, below=700))
+
+    def test_target_is_per_product_and_persists_across_retries(self):
+        self.assertFalse(self.check(0, False, below=700))
+        self.assertFalse(self.check(0, False, sku="B", below=701))
+        self.assertFalse(self.check(0, False, sku="C"))
+        for minute, target in [(0, 701), (1, None), (1, 900)]:
+            with self.assertRaisesRegex(ValueError, "different rule"):
+                self.check(minute, False, below=target)
+        with self.assertRaisesRegex(ValueError, "different rule"):
+            self.check(1, True, sku="C", below=700)
+        self.assertFalse(self.check(1, True, below=700))
+        self.assertTrue(self.check(1, True, sku="B", below=701))
+        self.assertTrue(self.check(1, True, sku="C"))
+        self.assertEqual(len(self.history().splitlines()), 7)
+
+    def test_invalid_targets_never_create_a_baseline(self):
+        for target in (True, 0, -1, 2**63, 1.0, "25"):
+            with self.assertRaisesRegex(ValueError, "positive price"):
+                self.check(0, False, below=target)
+        self.assertFalse(self.check(1, True, below=710))
+        self.assertEqual(len(self.history().splitlines()), 2)
+
+    def test_concurrent_price_drop_only_emits_once(self):
+        self.assertFalse(self.check(0, True, 700, below=700))
+        gate = Barrier(2, timeout=5)
+
+        def drop(_):
+            gate.wait()
+            return self.check(1, True, 699, below=700)
+
+        with ThreadPoolExecutor(2) as pool:
+            self.assertCountEqual(pool.map(drop, range(2)), [False, True])
+        self.assertEqual(len(self.history().splitlines()), 3)
 
     def test_incomplete_checks_keep_the_previous_complete_state(self):
         self.assertFalse(self.check(0, True))

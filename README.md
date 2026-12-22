@@ -55,7 +55,7 @@ For the booking step, [try moving a 10:00 appointment by five minutes](booking/)
 
 ## Check stock before sending an alert
 
-[See the restock preview and all six price checks](stock/). A missing stock field and a retry after restart produce no extra alerts.
+[Compare price alerts and restock alerts](stock/). The shop shows $24 for a sold-out mug. The first chance to buy it below $25 comes at 11:20, for $24.50. Each demo includes six checks, a CSV and one local preview.
 
 ## Can the driver deliver by 09:00?
 

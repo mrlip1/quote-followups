@@ -20,10 +20,42 @@ READINGS = (
     ("10:20", {"available": True, "cents": 2450}),
     ("10:25", {"available": True, "cents": 2450}),
 )
+TARGET = 2500
+PRICE_READINGS = (
+    ("11:00", {"available": True, "cents": 2800}),
+    ("11:05", {"available": False, "cents": 2400}),
+    ("11:10", {"available": True, "cents": 2500}),
+    ("11:15", {"cents": 2450}),
+    ("11:20", {"available": True, "cents": 2450}),
+    ("11:25", {"available": True, "cents": 2300}),
+)
 
 
-def observe(path, sku, when, item):
-    """Return True once per detected restock. Each check reopens the database."""
+def classify(previous, available, cents, below_cents):
+    if available is None or cents is None:
+        return "incomplete"
+    if previous is None:
+        return "baseline"
+    was_available, old_price = previous
+    if below_cents is None:
+        if was_available == available:
+            return "same stock"
+        return "restocked" if available else "sold out"
+    if not available:
+        return "sold out"
+    if cents >= below_cents:
+        return "at or above target"
+    if was_available and old_price < below_cents:
+        return "still below target"
+    return "in stock below target"
+
+
+def observe(path, sku, when, item, *, below_cents=None):
+    """Detect a restock or entry into the in-stock, below-target state."""
+    if below_cents is not None and (
+        type(below_cents) is not int or not 0 < below_cents < 2**63
+    ):
+        raise ValueError("Target needs a positive price in cents")
     if when.tzinfo is None or when.utcoffset() is None:
         raise ValueError("Check time needs a time zone")
     utc = when.astimezone(timezone.utc).isoformat(timespec="microseconds")
@@ -42,6 +74,21 @@ def observe(path, sku, when, item):
                    cents INTEGER, result TEXT NOT NULL, PRIMARY KEY (sku, utc)
                )"""
         )
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS targets (
+                   sku TEXT PRIMARY KEY, below_cents INTEGER NOT NULL
+               )"""
+        )
+        latest, saved_target = db.execute(
+            """SELECT max(utc), (SELECT below_cents FROM targets WHERE sku=?)
+               FROM history WHERE sku=?""",
+            (sku, sku),
+        ).fetchone()
+        if latest is None and below_cents is not None:
+            db.execute("INSERT INTO targets VALUES (?, ?)", (sku, below_cents))
+        elif saved_target != below_cents:
+            raise ValueError("Use a new history for a different rule")
+
         existing = db.execute(
             "SELECT available, cents FROM history WHERE sku=? AND utc=?", (sku, utc)
         ).fetchone()
@@ -50,32 +97,20 @@ def observe(path, sku, when, item):
                 raise ValueError("Conflicting retry")
             return False
 
-        latest = db.execute(
-            "SELECT max(utc) FROM history WHERE sku=?", (sku,)
-        ).fetchone()[0]
         if latest and utc < latest:
             raise ValueError("Out-of-order check")
         previous = db.execute(
-            """SELECT available FROM history WHERE sku=?
+            """SELECT available, cents FROM history WHERE sku=?
                AND available IS NOT NULL AND cents IS NOT NULL
                ORDER BY utc DESC LIMIT 1""",
             (sku,),
         ).fetchone()
-        if available is None or cents is None:
-            result = "incomplete"
-        elif previous is None:
-            result = "baseline"
-        elif previous[0] == available:
-            result = "same stock"
-        elif available:
-            result = "restocked"
-        else:
-            result = "sold out"
+        result = classify(previous, available, cents, below_cents)
         db.execute(
             "INSERT INTO history VALUES (?, ?, ?, ?, ?)",
             (sku, utc, available, cents, result),
         )
-        return result == "restocked"
+        return result in {"restocked", "in stock below target"}
 
 
 def price(cents):
@@ -95,17 +130,20 @@ def export(path, stream):
             writer.writerow([stamp, sku, state, price(cents), result])
 
 
-def replay(path):
+def replay(path, *, price_alert=False):
     previews = []
-    for hhmm, item in READINGS:
+    readings = PRICE_READINGS if price_alert else READINGS
+    target = TARGET if price_alert else None
+    headline = f"In stock below USD {price(target)}" if price_alert else "Back in stock"
+    for hhmm, item in readings:
         when = datetime.fromisoformat(f"2026-12-01T{hhmm}:00+00:00")
-        if observe(path, PRODUCT, when, item):
+        if observe(path, PRODUCT, when, item, below_cents=target):
             previews.append(
-                f"Back in stock · {NAME}\n"
+                f"{headline} · {NAME}\n"
                 f"USD {price(item['cents'])} · {when:%Y-%m-%d %H:%M} UTC\n{LINK}"
             )
             # Retry the exact event after closing and reopening the file.
-            if observe(path, PRODUCT, when, item):
+            if observe(path, PRODUCT, when, item, below_cents=target):
                 raise RuntimeError("Duplicate preview")
     return previews
 
@@ -113,10 +151,13 @@ def replay(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--history", action="store_true")
+    parser.add_argument(
+        "--price", action="store_true", help="try the USD 25 price alert"
+    )
     args = parser.parse_args()
     with TemporaryDirectory() as folder:
         path = Path(folder) / "shop.db"
-        alerts = replay(path)
+        alerts = replay(path, price_alert=args.price)
         if args.history:
             export(path, sys.stdout)
         else:
