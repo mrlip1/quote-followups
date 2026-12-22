@@ -6,6 +6,7 @@ import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 DAY = 86_400
 DELAYS = (DAY, 3 * DAY)
@@ -20,6 +21,11 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE TABLE IF NOT EXISTS opt_outs (
     org TEXT, customer TEXT, PRIMARY KEY (org, customer)
+);
+CREATE TABLE IF NOT EXISTS weekday_hours (
+    org TEXT PRIMARY KEY, zone TEXT NOT NULL,
+    opening INTEGER NOT NULL, closing INTEGER NOT NULL,
+    CHECK (0 <= opening AND opening < closing AND closing <= 24)
 );
 CREATE TABLE IF NOT EXISTS quotes (
     org TEXT, quote TEXT, customer TEXT NOT NULL, state TEXT NOT NULL
@@ -83,6 +89,24 @@ class Ledger:
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             yield self.db.execute
+
+    def set_weekday_hours(self, org, zone, opening=9, closing=17):
+        """Limit preview pickup to a single local interval on Monday to Friday."""
+        check_id(org, "organization")
+        if (
+            type(opening) is not int
+            or type(closing) is not int
+            or not (0 <= opening < closing <= 24)
+        ):
+            raise ValueError("Use whole hours in one day, with opening before closing")
+        ZoneInfo(zone)  # Resolve the name before replacing a working schedule.
+        with self._write() as sql:
+            sql(
+                """INSERT INTO weekday_hours VALUES (?, ?, ?, ?)
+                   ON CONFLICT(org) DO UPDATE SET
+                       zone=excluded.zone, opening=excluded.opening, closing=excluded.closing""",
+                (org, zone, opening, closing),
+            )
 
     def record(
         self,
@@ -225,6 +249,14 @@ class Ledger:
         now = timestamp(at)
         previews = []
         with self._write() as sql:
+            hours = sql(
+                "SELECT zone, opening, closing FROM weekday_hours WHERE org=?", (org,)
+            ).fetchone()
+            open_now = True
+            if hours:
+                zone, opening, closing = hours
+                local = datetime.fromtimestamp(now, ZoneInfo(zone))
+                open_now = local.weekday() < 5 and opening <= local.hour < closing
             # A reminder can be due before expiry but picked up after a restart.
             sql(
                 """UPDATE reminders SET status='cancelled', decided_at=?
@@ -245,6 +277,8 @@ class Ledger:
             for quote, step, due in rows:
                 # A late restart must never produce a burst of old reminders.
                 status = "expired" if now >= due + DAY else "previewed"
+                if not open_now and status == "previewed":
+                    continue  # Keep the original due time so the age limit still applies.
                 sql(
                     """UPDATE reminders SET status=?, decided_at=?
                        WHERE org=? AND quote=? AND step=?""",
@@ -255,7 +289,7 @@ class Ledger:
         return previews
 
     def report_rows(self, org, *, at=None):
-        """Read one office's queue without consuming any reminders."""
+        """Read the original due times, independent of the office's pickup window."""
         check_id(org, "organization")
         now = timestamp(at if at is not None else datetime.now(timezone.utc))
         return self.db.execute(

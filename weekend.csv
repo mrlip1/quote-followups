@@ -1,0 +1,10 @@
+new_york_time,quote,follow_up,reminder_1,reminder_2
+2026-10-30T17:00-04:00,Q-301,open,pending,pending
+2026-10-30T17:00-04:00,Q-302,open,pending,pending
+2026-10-30T17:00-04:00,Q-303,open,pending,pending
+2026-11-02T08:59-05:00,Q-301,replied,cancelled,cancelled
+2026-11-02T08:59-05:00,Q-302,open,expired,pending
+2026-11-02T08:59-05:00,Q-303,open,expired,pending
+2026-11-02T09:00-05:00,Q-301,replied,cancelled,cancelled
+2026-11-02T09:00-05:00,Q-302,expired,expired,cancelled
+2026-11-02T09:00-05:00,Q-303,open,expired,previewed

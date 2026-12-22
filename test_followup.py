@@ -6,8 +6,9 @@ from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from zoneinfo import ZoneInfoNotFoundError
 
-from demo import decisions, expiry, scenes
+from demo import decisions, expiry, scenes, weekend
 from followup import Conflict, Ledger, Result
 
 T = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
@@ -263,6 +264,102 @@ class FollowUpTests(unittest.TestCase):
         with Ledger(self.path) as s:
             self.assertEqual(s.preview_due("A", at=later(27)), [])
             self.assertEqual(s.preview_due("A", at=later(72)), [("Q-209", 2)])
+
+    def test_weekday_hours_survive_restart_and_apply_to_one_office(self):
+        with Ledger(self.path) as s:
+            s.set_weekday_hours("A", "America/New_York")
+            issue(s)
+            issue(s, org="B")
+        with Ledger(self.path) as s:
+            self.assertEqual(s.preview_due("A", at=later(24)), [])
+            self.assertEqual(s.preview_due("B", at=later(24)), [("q1", 1)])
+            self.assertEqual(
+                s.preview_due("A", at=later(29) - timedelta(seconds=1)), []
+            )
+            self.assertEqual(s.preview_due("A", at=later(29)), [("q1", 1)])
+            self.assertEqual(s.preview_due("A", at=later(29)), [])
+
+    def test_closing_time_does_not_reset_age_or_block_cancellation(self):
+        with Ledger(self.path) as s:
+            s.set_weekday_hours("A", "UTC", 8, 9)
+            issue(s)
+            issue(s, event="e2", quote="q2")
+            self.assertEqual(s.preview_due("A", at=later(24)), [])
+            self.assertEqual(s.counts("A"), {"pending": 4})
+            s.record("A", "stop", "booked", "p1", "q2", at=later(25))
+            self.assertEqual(s.preview_due("A", at=later(48)), [])
+            self.assertEqual(
+                s.counts("A"), {"expired": 1, "pending": 1, "cancelled": 2}
+            )
+
+    def test_both_weekend_days_are_closed_even_during_normal_hours(self):
+        friday = T + timedelta(days=3)
+        with Ledger(self.path) as s:
+            s.set_weekday_hours("A", "UTC", 0, 24)
+            for day in (0, 1):
+                issue(
+                    s, event=f"e{day}", quote=f"q{day}", at=friday + timedelta(days=day)
+                )
+                self.assertEqual(
+                    s.preview_due("A", at=friday + timedelta(days=day + 1)), []
+                )
+            self.assertEqual(
+                s.preview_due("A", at=friday + timedelta(days=3)), [("q0", 2)]
+            )
+
+    def test_invalid_hours_preserve_the_last_working_window(self):
+        with Ledger(self.path) as s:
+            s.set_weekday_hours("A", "UTC", 12, 18)
+            issue(s)
+            for opening, closing in [
+                (-1, 21),
+                (9, 25),
+                (9, 9),
+                (22, 6),
+                (False, 12),
+                (1.5, 3),
+            ]:
+                with self.assertRaises(ValueError):
+                    s.set_weekday_hours("A", "UTC", opening, closing)
+            with self.assertRaises(ZoneInfoNotFoundError):
+                s.set_weekday_hours("A", "Not/A_Zone")
+            self.assertEqual(s.preview_due("A", at=later(24)), [])
+            s.set_weekday_hours("A", "UTC", 9, 12)
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q1", 1)])
+
+    def test_expiry_and_opt_out_apply_while_an_office_is_closed(self):
+        with Ledger(self.path) as s:
+            s.set_weekday_hours("A", "UTC", 12, 18)
+            issue(s, expires_at=later(25))
+            issue(s, event="e2", customer="p2", quote="q2")
+            s.record("A", "stop", "opted_out", "p2", at=later(24))
+            self.assertEqual(s.preview_due("A", at=later(25)), [])
+            self.assertEqual(s.counts("A"), {"cancelled": 4})
+            self.assertEqual(s.preview_due("A", at=later(27)), [])
+
+    def test_weekend_csv_crosses_clock_change_and_replays_once(self):
+        with redirect_stdout(StringIO()) as output:
+            weekend(self.path)
+        example = Path(__file__).with_name("weekend.csv").read_text()
+        self.assertEqual(output.getvalue(), example)
+        rows = list(csv.DictReader(StringIO(example)))
+        self.assertEqual(len(rows), 9)
+        self.assertEqual(rows[0]["new_york_time"], "2026-10-30T17:00-04:00")
+        self.assertEqual(rows[-1]["new_york_time"], "2026-11-02T09:00-05:00")
+        self.assertEqual(
+            [r["follow_up"] for r in rows[-3:]], ["replied", "expired", "open"]
+        )
+        self.assertEqual(
+            [r["quote"] for r in rows if r["reminder_2"] == "previewed"], ["Q-303"]
+        )
+        self.assertFalse(any(r["reminder_1"] == "previewed" for r in rows))
+        with Ledger(self.path) as s:
+            self.assertEqual(
+                s.preview_due(
+                    "A", at=datetime.fromisoformat(rows[-1]["new_york_time"])
+                ),
+                [],
+            )
 
     def test_two_workers_cannot_both_consume_the_same_reminder(self):
         with Ledger(self.path) as s:

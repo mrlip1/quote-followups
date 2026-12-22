@@ -7,10 +7,50 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from zoneinfo import ZoneInfo
 
 from followup import Ledger
 
 START = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
+
+
+def weekend(path):
+    """Restart a New York queue across the November clock change."""
+    ny = ZoneInfo("America/New_York")
+    issued = datetime(2026, 10, 29, 17, tzinfo=ny)
+    monday = datetime(2026, 11, 2, 9, tzinfo=ny)
+    with Ledger(path) as store:
+        store.set_weekday_hours("A", ny.key)
+        for quote in ("Q-301", "Q-302", "Q-303"):
+            store.record(
+                "A",
+                quote,
+                "issued",
+                "C1",
+                quote,
+                at=issued,
+                consent=True,
+                expires_at=monday if quote == "Q-302" else None,
+            )
+
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(("new_york_time", "quote", "follow_up", "reminder_1", "reminder_2"))
+    for check in (issued + timedelta(days=1), monday - timedelta(minutes=1), monday):
+        with Ledger(path) as store:
+            if check == monday - timedelta(minutes=1):
+                store.record(
+                    "A",
+                    "reply",
+                    "replied",
+                    "C1",
+                    "Q-301",
+                    at=datetime(2026, 10, 31, 10, tzinfo=ny),
+                )
+            store.preview_due("A", at=check.astimezone(timezone.utc))
+            for quote, _, state, first, second, _ in store.report_rows("A", at=check):
+                writer.writerow(
+                    (check.isoformat(timespec="minutes"), quote, state, first, second)
+                )
 
 
 def expiry(path):
@@ -246,11 +286,16 @@ def main():
         action="store_true",
         help="compare quote cutoffs after a late restart",
     )
+    modes.add_argument(
+        "--weekend", action="store_true", help="check a Friday close and Monday restart"
+    )
     args = parser.parse_args()
     live = args.play and sys.stdout.isatty()
     with TemporaryDirectory(
         prefix="quotes-", dir=Path(__file__).resolve().parent
     ) as folder:
+        if args.weekend:
+            return weekend(Path(folder) / "demo.db")
         if args.expiry:
             return expiry(Path(folder) / "demo.db")
         if args.decisions or args.report:

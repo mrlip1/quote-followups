@@ -1,5 +1,19 @@
 # Quote follow-ups
 
+## Which reminder is still due on Monday?
+
+Three reminders fall due at closing time on Friday. The New York office reopens at 09:00 on Monday. **Only Q-303 gets a preview.**
+
+| Quote | What happened while the office was closed | Monday at 09:00 |
+|---|---|---|
+| Q-301 | The customer replied on Saturday | Both reminders cancelled |
+| Q-302 | The quote expires exactly at reopening | No reminder |
+| Q-303 | The quote is still open | Skip Friday's reminder and preview Sunday's |
+
+[Check the three snapshots](weekend.csv) or run `python3 -B demo.py --weekend`. The clocks went back an hour on Sunday. At 08:59 local time the queue still holds the second reminder. Repeating the 09:00 check produces no duplicates.
+
+All examples use fictional quotes. Previews stay on your machine. [Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc) with a fictional sample event, your time zone, weekday hours and two delays.
+
 ## Should a late reminder still go out?
 
 A quote expires at 11:00. Its reminder was due at 09:00, but your scheduler comes back at noon. The queue cancels that reminder. Another quote for the same customer stays on schedule.
@@ -12,8 +26,6 @@ A quote expires at 11:00. Its reminder was due at 09:00, but your scheduler come
 | Q-207 | Dec 2 at 11:00 | Cancelled on restart | Cancelled |
 | Q-208 | Dec 4 at 09:00 | Previewed | Due at expiry, skipped |
 | Q-209 | Dec 5 at 09:00 | Previewed | Due Dec 4 at 09:00 |
-
-These are fictional quotes. Every preview stays on the machine. [Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc) with a sample event, your time zone and two delays. Use made-up customer details.
 
 ## What happens when two offices use the same quote number?
 
@@ -68,7 +80,7 @@ Run `python3 -B demo.py --decisions` to check four fictional quotes for one cust
 
 ## Try it locally
 
-Run from this directory with Python 3.10+ and its standard library.
+Run from this directory with Python 3.10+ and its standard library. The weekend demo and tests also need the IANA time zone database, available on most Linux systems.
 
 ```sh
 python3 -B demo.py
@@ -81,6 +93,8 @@ The second command presents four timed scenes in about 21 seconds. Use a termina
 ## Rules used in this example
 
 - A quote needs a stable customer ID, a quote ID and explicit permission. The two reminder times are 24 and 72 hours after receipt. The queue skips any reminder that is at least 24 hours late.
+- By default the queue runs around the clock. Call `store.set_weekday_hours("A", "America/New_York", 9, 17)` once to limit office A to Monday through Friday from 09:00 up to, but excluding, 17:00. Use one interval in whole hours per office. Holidays are treated as ordinary weekdays. The setting survives a restart.
+- A closed office can still receive replies and cancellations. Check the queue again during office hours. The report's `next_due_utc` is the original due time, which may fall outside the window. Waiting never extends a quote or resets a reminder's age.
 - An `issued` event can include `expires_at`, a timezone-aware datetime with whole-second precision. Both the due time and the actual check must be strictly before expiry. An expired quote needs no separate closing event. Use a new quote ID to change the deadline. Without a deadline, the original schedule applies.
 - A reply or booking stops pending previews for that quote, even if the stop arrives before the quote. An opt-out also blocks future quotes for that customer in the same office.
 - The queue stops on `accepted`, `declined`, `changes_requested` or a manual `closed` event. The event log keeps the exact decision. Use a new quote ID and explicit permission for a revised offer.
