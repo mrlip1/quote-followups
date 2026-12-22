@@ -1,5 +1,6 @@
 """One fictional calendar day. All times are minutes after midnight."""
 
+import argparse
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -9,14 +10,20 @@ from threading import Barrier
 
 
 def initialize(path):
-    with closing(sqlite3.connect(path)) as db:
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
         db.execute(
             """CREATE TABLE IF NOT EXISTS visits (
                    request TEXT PRIMARY KEY NOT NULL,
                    start INTEGER NOT NULL, finish INTEGER NOT NULL,
+                   buffer INTEGER NOT NULL DEFAULT 0,
                    cancelled INTEGER NOT NULL DEFAULT 0
                )"""
         )
+        if "buffer" not in {row[1] for row in db.execute("PRAGMA table_info(visits)")}:
+            db.execute(
+                "ALTER TABLE visits ADD COLUMN buffer INTEGER NOT NULL DEFAULT 0"
+            )
         db.execute(
             """CREATE TABLE IF NOT EXISTS moves (
                    original TEXT PRIMARY KEY NOT NULL,
@@ -30,38 +37,42 @@ def _check_id(request):
         raise ValueError("Missing request ID")
 
 
-def _overlaps(db, start, finish, exclude=None):
+def _overlaps(db, start, busy_until, exclude=None):
     return db.execute(
         """SELECT 1 FROM visits WHERE cancelled=0
-           AND request IS NOT ? AND start < ? AND finish > ? LIMIT 1""",
-        (exclude, finish, start),
+           AND request IS NOT ? AND start < ? AND finish + buffer > ? LIMIT 1""",
+        (exclude, busy_until, start),
     ).fetchone()
 
 
-def reserve(path, request, start, finish):
-    """Return a result only after the transaction commits."""
+def reserve(path, request, start, finish, *, buffer=0):
+    """Keep the customer's finish time separate from the staff's next free minute."""
     _check_id(request)
     if (
         type(start) is not int
         or type(finish) is not int
-        or not 0 <= start < finish <= 1440
+        or type(buffer) is not int
+        or buffer < 0
+        or not 0 <= start < finish
+        or finish + buffer > 1440
     ):
-        raise ValueError("Choose a positive interval within the day")
+        raise ValueError("The visit and its nonnegative buffer must fit in one day")
     with closing(sqlite3.connect(path, timeout=5)) as db, db:
         # Hold the writer lock from the availability check through the insert.
         db.execute("BEGIN IMMEDIATE")
         previous = db.execute(
-            "SELECT start, finish, cancelled FROM visits WHERE request=?", (request,)
+            "SELECT start, finish, buffer, cancelled FROM visits WHERE request=?",
+            (request,),
         ).fetchone()
         if previous:
-            if previous[:2] != (start, finish):
+            if previous[:3] != (start, finish, buffer):
                 raise ValueError("This request ID already has different times")
-            return "cancelled" if previous[2] else "already booked"
-        if _overlaps(db, start, finish):
+            return "cancelled" if previous[3] else "already booked"
+        if _overlaps(db, start, finish + buffer):
             return "unavailable"
         db.execute(
-            "INSERT INTO visits (request, start, finish) VALUES (?, ?, ?)",
-            (request, start, finish),
+            "INSERT INTO visits (request, start, finish, buffer) VALUES (?, ?, ?, ?)",
+            (request, start, finish, buffer),
         )
         return "confirmed"
 
@@ -84,22 +95,23 @@ def reschedule(path, original, replacement, start):
                 raise ValueError("This request ID is already in use")
             return "cancelled" if prior[2] else "already moved"
         visit = db.execute(
-            "SELECT start, finish FROM visits WHERE request=? AND cancelled=0",
+            "SELECT start, finish, buffer FROM visits WHERE request=? AND cancelled=0",
             (original,),
         ).fetchone()
         if not visit:
             return "inactive"
         if start == visit[0]:
             return "unchanged"
-        finish = start + visit[1] - visit[0]
-        if finish > 1440:
-            raise ValueError("The visit would end after midnight")
-        if _overlaps(db, start, finish, exclude=original):
+        old_start, old_finish, buffer = visit
+        finish = start + old_finish - old_start
+        if finish + buffer > 1440:
+            raise ValueError("The visit or its buffer would end after midnight")
+        if _overlaps(db, start, finish + buffer, exclude=original):
             return "unavailable"
         db.execute("UPDATE visits SET cancelled=1 WHERE request=?", (original,))
         db.execute(
-            "INSERT INTO visits (request, start, finish) VALUES (?, ?, ?)",
-            (replacement, start, finish),
+            "INSERT INTO visits (request, start, finish, buffer) VALUES (?, ?, ?, ?)",
+            (replacement, start, finish, buffer),
         )
         db.execute("INSERT INTO moves VALUES (?, ?)", (original, replacement))
         return "moved"
@@ -148,6 +160,34 @@ def replay(path):
     print("10:00–11:00   New request in the old slot ", reserve(path, "H", 600, 660))
 
 
+def replay_buffer(path):
+    initialize(path)
+    print(
+        "10:00–10:50   Visit A + 10 min cleanup     ",
+        reserve(path, "A", 600, 650, buffer=10),
+    )
+    print("10:50–11:20   During cleanup               ", reserve(path, "B", 650, 680))
+    print("11:00–11:30   After cleanup                ", reserve(path, "B", 660, 690))
+    print(
+        "10:05–10:55   Move A, cleanup until 11:05  ", reschedule(path, "A", "C", 605)
+    )
+    print(
+        "10:00–10:50   Original time for A          ",
+        reserve(path, "A", 600, 650, buffer=10),
+    )
+    print(
+        "11:30–12:20   Move A, cleanup until 12:30  ", reschedule(path, "A", "D", 690)
+    )
+    print("12:20–12:50   During the moved cleanup     ", reserve(path, "E", 740, 770))
+    print("12:30–13:00   Next possible visit          ", reserve(path, "E", 750, 780))
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--buffer", action="store_true", help="Show a ten-minute cleanup"
+    )
+    args = parser.parse_args()
     with TemporaryDirectory() as folder:
-        replay(Path(folder) / "day.db")
+        run = replay_buffer if args.buffer else replay
+        run(Path(folder) / "day.db")

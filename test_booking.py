@@ -7,7 +7,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
 
-from booking.slots import cancel, initialize, replay, reschedule, reserve, simultaneous
+from booking.slots import (
+    cancel,
+    initialize,
+    replay,
+    replay_buffer,
+    reschedule,
+    reserve,
+    simultaneous,
+)
 
 
 class BookingTests(unittest.TestCase):
@@ -45,6 +53,91 @@ class BookingTests(unittest.TestCase):
         for args in [("", 0, 1), ("A", 60, 60), ("B", -1, 5), ("C", 600, 1441)]:
             with self.assertRaises(ValueError):
                 reserve(self.path, *args)
+
+    def test_buffer_blocks_both_sides_but_does_not_change_the_visit_length(self):
+        self.assertEqual(reserve(self.path, "A", 600, 650, buffer=10), "confirmed")
+        self.assertEqual(self.active(), [("A", 600, 650)])
+        self.assertEqual(reserve(self.path, "B", 659, 700), "unavailable")
+        self.assertEqual(reserve(self.path, "B", 660, 700), "confirmed")
+        self.assertEqual(reserve(self.path, "C", 540, 590, buffer=11), "unavailable")
+        self.assertEqual(reserve(self.path, "C", 540, 590, buffer=10), "confirmed")
+        initialize(self.path)
+        self.assertEqual(reserve(self.path, "A", 600, 650, buffer=10), "already booked")
+        with self.assertRaises(ValueError):
+            reserve(self.path, "A", 600, 650)
+        self.assertTrue(cancel(self.path, "A"))
+        self.assertEqual(reserve(self.path, "D", 650, 660), "confirmed")
+
+    def test_move_keeps_the_buffer_and_releases_the_old_one(self):
+        reserve(self.path, "A", 600, 650, buffer=10)
+        reserve(self.path, "B", 660, 690)
+        self.assertEqual(reschedule(self.path, "A", "C", 605), "unavailable")
+        self.assertEqual(self.active(), [("A", 600, 650), ("B", 660, 690)])
+        self.assertEqual(reserve(self.path, "X", 650, 660), "unavailable")
+        self.assertEqual(reschedule(self.path, "A", "D", 690), "moved")
+        initialize(self.path)
+        self.assertEqual(reschedule(self.path, "A", "D", 690), "already moved")
+        self.assertEqual(self.active(), [("B", 660, 690), ("D", 690, 740)])
+        self.assertEqual(reserve(self.path, "X", 650, 660), "confirmed")
+        self.assertEqual(reserve(self.path, "E", 740, 770), "unavailable")
+        self.assertEqual(reserve(self.path, "E", 750, 780), "confirmed")
+
+    def test_buffer_validation_and_last_minute_of_the_day(self):
+        for minutes in (-1, False, 1.5, None, "10", 11):
+            with self.subTest(minutes=minutes), self.assertRaises(ValueError):
+                reserve(self.path, "A", 1380, 1430, buffer=minutes)
+        reserve(self.path, "B", 60, 110, buffer=10)
+        with self.assertRaises(ValueError):
+            reschedule(self.path, "B", "C", 1381)
+        self.assertEqual(self.active(), [("B", 60, 110)])
+        self.assertEqual(reschedule(self.path, "B", "C", 1380), "moved")
+        self.assertEqual(reserve(self.path, "D", 1439, 1440), "unavailable")
+
+    def test_two_simultaneous_requests_conflict_only_during_cleanup(self):
+        barrier = Barrier(2, timeout=5)
+
+        def book(args):
+            key, start, finish, minutes = args
+            barrier.wait()
+            return reserve(self.path, key, start, finish, buffer=minutes)
+
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(book, [("A", 600, 650, 10), ("B", 655, 680, 0)]))
+        self.assertCountEqual(results, ["confirmed", "unavailable"])
+        self.assertEqual(len(self.active()), 1)
+
+    def test_old_visits_keep_zero_buffer(self):
+        old = self.path.with_name("old.db")
+        with closing(sqlite3.connect(old)) as db, db:
+            db.execute("""CREATE TABLE visits (
+                request TEXT PRIMARY KEY NOT NULL, start INTEGER NOT NULL,
+                finish INTEGER NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0)""")
+            db.execute("INSERT INTO visits VALUES ('A', 600, 660, 0)")
+            db.execute("INSERT INTO visits VALUES ('B', 660, 710, 1)")
+        initialize(old)
+        initialize(old)
+        self.assertEqual(reserve(old, "A", 600, 660), "already booked")
+        self.assertEqual(reserve(old, "B", 660, 710), "cancelled")
+        self.assertEqual(reserve(old, "C", 660, 710, buffer=15), "confirmed")
+        self.assertEqual(reschedule(old, "A", "D", 710), "unavailable")
+        self.assertEqual(reschedule(old, "A", "D", 725), "moved")
+
+    def test_buffer_walkthrough(self):
+        with redirect_stdout(StringIO()) as out:
+            replay_buffer(self.path)
+        self.assertEqual(
+            [line.split()[-1] for line in out.getvalue().splitlines()],
+            [
+                "confirmed",
+                "unavailable",
+                "confirmed",
+                "unavailable",
+                "booked",
+                "moved",
+                "unavailable",
+                "confirmed",
+            ],
+        )
 
     def active(self):
         with closing(sqlite3.connect(self.path)) as db:
