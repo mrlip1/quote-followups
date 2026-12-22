@@ -1,4 +1,33 @@
-# Six deliveries, two dispatch sheets
+# Can the driver deliver by 09:00?
+
+**D-103 can arrive at 08:40.** The shorter route reaches that customer at 09:30 because the previous stop cannot unload until 09:00. Move D-103 ahead of D-105 and both customers get their deliveries on time.
+
+[Open the timed dispatch sheets](schedule.csv) · [Check the six promised windows](windows.csv)
+
+| Trip A | Shorter route | On time |
+|---|---:|---:|
+| D-101 | 08:15 | 08:15 |
+| D-103 | **09:30, late** | **08:40** |
+| D-105 | 09:00 | 09:10 |
+| Trip distance | 16 units | 18 units |
+
+Times in the table mark the start of unloading. Trip B keeps its 16-unit route. At D-106 the driver arrives at 09:05, waits ten minutes and starts unloading at 09:15. Both drivers leave at 08:00 with eight crates each and return empty at 09:45. Together they drive 34 units.
+
+[Order a planner for your depot](https://promotedby.ai/marketplace/a-reusable-delivery-route-planner-for-one-depot--7912) with a fictional sample of your stops and travel times. Keep customer names and addresses out of the sample.
+
+## Try the deadline check
+
+From the repository root, run these commands with Python 3.10 or later. The first prints the new schedule. The second checks the shorter plan and deliberately exits with code 1, reporting the 30-minute delay. It prints no dispatch sheet. Use the last command to run the tests.
+
+```sh
+python3 -B -m dispatch.windows --trip A
+python3 -B -m dispatch.windows --check-only
+python3 -B -m unittest -v test_windows test_dispatch
+```
+
+The [example](windows.py) tries all six orders of the three stops already assigned to each driver. It picks the shortest feasible order, breaking ties by earlier return and then shipment ID. An early driver waits. Unloading may start at the last minute of the window and takes five minutes here. Travel takes five minutes per grid unit, rounded up to a whole minute per leg. All times are local on the same day.
+
+## How the two loads were chosen
 
 Move D-102 to trip B and D-105 to trip A. Each trip leaves with eight crates and returns empty. Both trips stay on their own side of the depot.
 
@@ -29,4 +58,4 @@ python3 -B -m unittest -v test_dispatch
 
 [Order a reusable planner for one depot and up to 150 stops](https://promotedby.ai/marketplace/a-reusable-delivery-route-planner-for-one-depot--7912). Send a fictional CSV or JSON sample with shipment IDs, quantities, vehicle capacity and either planar coordinates or your own distance matrix. Keep customer names and street addresses out of the sample.
 
-The paid package includes a Python planner using PyVRP, a checker, CSV dispatch sheets and instructions to run the next batch locally. It assumes one capacity for all vehicles. Traffic, time windows, geocoding and navigation are outside the package.
+The paid package includes a Python planner using PyVRP, a checker, CSV dispatch sheets and instructions to run the next batch locally. It assumes one capacity for all vehicles. For timed deliveries, provide a departure time, travel minutes between locations, unloading minutes and one same-day start window per stop. If the planner finds no feasible schedule, the report flags that before you dispatch. Live traffic, geocoding and navigation are outside the package.

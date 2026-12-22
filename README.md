@@ -57,9 +57,9 @@ For the booking step, [try moving a 10:00 appointment by five minutes](booking/)
 
 [See the restock preview and all six price checks](stock/). A missing stock field and a retry after restart produce no extra alerts.
 
-## Print a dispatch sheet for each trip
+## Can the driver deliver by 09:00?
 
-[Compare two delivery runs](dispatch/). Swapping two shipments keeps each trip on its own side of the depot. The CSV lists all six shipment IDs, what to drop and how many crates remain after each stop.
+[Compare the two delivery orders](dispatch/). The shorter route arrives 30 minutes late. Moving one stop forward gets the driver there at 08:40. The [dispatch CSV](dispatch/schedule.csv) shows arrival, waiting, unloading and crates left at each stop.
 
 ## Watch on a phone
 
