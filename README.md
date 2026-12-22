@@ -22,6 +22,10 @@ For the booking step, [see what happens when two customers choose the same time]
 
 [See the eight-row import example](import/). Two offices share a quote number, one row is a duplicate and two rows disagree on the price. Check the clean JSON and the report for every input row.
 
+## Keep quote IDs intact in a command-line export
+
+[Apply a three-line Python patch](cli/). The fixed command keeps `0042` and `42` separate, sends clean JSON through a pipe and returns an error if the input ends halfway through a record.
+
 ## Check stock before sending an alert
 
 [See the restock preview and all six price checks](stock/). A missing stock field and a retry after restart produce no extra alerts.

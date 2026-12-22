@@ -1,0 +1,18 @@
+--- a/quotes.py
++++ b/quotes.py
+@@ -12,5 +12,5 @@
+         except ValueError:
+             print(f"line {number}: invalid JSON", file=sys.stderr)
+-            continue
++            return 2
+         if (
+             not isinstance(row, dict)
+@@ -23,6 +23,6 @@
+             return 2
+         if row["status"] == "open":
+-            pending.append(str(int(row["id"])))
+-    print(f"Open quotes: {len(pending)}")
++            pending.append(row["id"])
++    print(f"Open quotes: {len(pending)}", file=sys.stderr)
+     print(json.dumps(pending))
+     return 0
