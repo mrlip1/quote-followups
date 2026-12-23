@@ -1,10 +1,17 @@
 # Which quotes are safe to import?
 
-Two offices both issued quote `001`. Both belong in the import. The North office also sent two prices for quote `002`. Both prices stay out until someone confirms which one is right.
+**8 records in, 4 ready to import.** Open the [review list](report.json) to see the two decisions left for the North office.
 
-**8 rows in, 4 ready to import.** Every row has a result in the report.
+| Records | Field to check | Next step |
+|---|---|---|
+| 4 and 6 | `amount` | Confirm whether quote `002` is for 110.00 or 120.00. Both records are on hold. |
+| 7 | `quote_id` | Look up the missing quote number before importing the repair. |
+
+The report groups all records that disagree on the same key. It names every field that differs, so you can check the original file without comparing entire rows. It also names each missing part of a key.
 
 [Original CSV](quotes.csv) · [Clean JSON](clean.json) · [Row report](report.json)
+
+## Where did each record go?
 
 | Result | Input records | What happened |
 |---|---|---|
@@ -13,7 +20,7 @@ Two offices both issued quote `001`. Both belong in the import. The North office
 | Conflict | 4, 6 | Same office and quote ID, different amounts |
 | Missing ID | 7 | Needs a quote number before import |
 
-The key here is `office` plus `quote_id`. Values are compared exactly. Record numbers start at 1 after the header. All examples are fictional.
+Both offices issued quote `001`. The key here is `office` plus `quote_id`, so both quotes stay in the import. Values are compared exactly. Record numbers start at 1 after the header. A quoted field spanning several lines still belongs to one record. All examples are fictional.
 
 ## Get the same two files for your export
 

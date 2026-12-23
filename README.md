@@ -87,7 +87,7 @@ For the booking step, [try closing the calendar for lunch](booking/). A customer
 
 ## Check a CSV before sending reminders
 
-[See the eight-row import example](import/). Two offices share a quote number, one row is a duplicate and two rows disagree on the price. Check the clean JSON and the report for every input row.
+[See the eight-record import example](import/). Four quotes are ready. The review list points to two different prices for the same quote and one missing quote number. Use the report to trace each decision back to the original CSV.
 
 ## Keep quote IDs intact in a command-line export
 

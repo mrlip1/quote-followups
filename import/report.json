@@ -10,6 +10,27 @@
     "conflict": 2,
     "missing_key": 1
   },
+  "review": [
+    {
+      "result": "conflict",
+      "records": [
+        4,
+        6
+      ],
+      "columns": [
+        "amount"
+      ]
+    },
+    {
+      "result": "missing_key",
+      "records": [
+        7
+      ],
+      "columns": [
+        "quote_id"
+      ]
+    }
+  ],
   "rows": [
     {
       "record": 1,
