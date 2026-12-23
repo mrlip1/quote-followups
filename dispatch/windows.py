@@ -4,7 +4,7 @@ import argparse
 import csv
 import re
 import sys
-from decimal import Decimal, ROUND_CEILING
+from decimal import ROUND_CEILING, Decimal
 from itertools import permutations
 from pathlib import Path
 from typing import NamedTuple
@@ -131,6 +131,15 @@ def write_schedule(rows, output, trip=None):
     writer.writerows(row for row in rows if trip is None or row.trip == trip)
 
 
+def sample_schedule(check_only=False):
+    with (HERE / "orders.csv").open(encoding="utf-8", newline="") as f:
+        orders, _ = load(csv.DictReader(f))
+    with (HERE / "windows.csv").open(encoding="utf-8", newline="") as f:
+        windows = promises(csv.DictReader(f), orders)
+    run = timetable if check_only else plan
+    return run(orders, PROPOSED, windows)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trip", choices=("A", "B"))
@@ -139,12 +148,7 @@ def main():
     )
     args = parser.parse_args()
     try:
-        with (HERE / "orders.csv").open(encoding="utf-8", newline="") as f:
-            orders, _ = load(csv.DictReader(f))
-        with (HERE / "windows.csv").open(encoding="utf-8", newline="") as f:
-            windows = promises(csv.DictReader(f), orders)
-        run = timetable if args.check_only else plan
-        rows = run(orders, PROPOSED, windows)
+        rows = sample_schedule(args.check_only)
     except ValueError as error:
         parser.exit(1, f"{error}\n")
     write_schedule(rows, sys.stdout, args.trip)

@@ -97,9 +97,9 @@ For the booking step, [try closing the calendar for lunch](booking/). A customer
 
 [Compare price alerts and restock alerts](stock/). The shop shows $24 for a sold-out mug. The first chance to buy it below $25 comes at 11:20, for $24.50. Each demo includes six checks, a CSV and one local preview.
 
-## Can the driver deliver by 09:00?
+## Which crates go on each truck?
 
-[Compare the two delivery orders](dispatch/). The shorter route arrives 30 minutes late. Moving one stop forward gets the driver there at 08:40. The [dispatch CSV](dispatch/schedule.csv) shows arrival, waiting, unloading and crates left at each stop.
+[Check the packing list](dispatch/). Both trucks carry eight crates, with different mixes of tea and coffee. Moving one crate to the wrong stop keeps the total at eight but fails the check. The [timed route](dispatch/schedule.csv) also puts the driver at D-103 at 08:40, twenty minutes before the deadline.
 
 ## Watch on a phone
 

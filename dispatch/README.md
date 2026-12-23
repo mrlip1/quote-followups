@@ -1,4 +1,37 @@
-# Can the driver deliver by 09:00?
+# What goes on each truck?
+
+**Both trucks carry eight crates.** Driver A needs five crates of tea and three of coffee. Driver B needs the opposite mix.
+
+[Open the loading and delivery sheets](packing.csv) · [See the item counts](items.csv)
+
+| Driver B | Coffee | Tea |
+|---|---:|---:|
+| Load at the depot | 5 | 3 |
+| 08:15 · D-104 | 2 | 2 |
+| 08:35 · D-102 | 1 | 0 |
+| 09:15 · D-106 | 2 | 1 |
+
+Move one coffee crate from D-104 to D-106 on the item list. The truck still has eight crates, but the first customer would get three instead of four. The checker stops before printing either driver's sheet.
+
+```text
+D-104: expected 4 crates, item rows total 3
+```
+
+[Order a planner for your depot](https://promotedby.ai/marketplace/a-reusable-delivery-route-planner-for-one-depot--7912) with a fictional order file. For itemized sheets, include a product code and crate count per shipment and product. Leave out names and street addresses.
+
+## Try the packing check
+
+Run these commands from the repository root with Python 3.10 or later. To reproduce the mismatch, copy `dispatch/items.csv`, change the two coffee counts from 2 to 1 and 3 respectively, then pass the copy with `--items`.
+
+```sh
+python3 -B -m dispatch.packing --trip B
+python3 -B -m dispatch.packing --items dispatch/items.csv
+python3 -B -m unittest -v test_packing
+```
+
+The [example](packing.py) uses the six fictional [orders](orders.csv) and the timed route below. Each product code starts with an uppercase letter and can contain uppercase letters, digits, hyphens and underscores. Use one row per shipment and product, with a positive whole number of crates. The check compares the sum at each stop with the order. A swap that leaves each stop's total unchanged needs a separate product-level source to detect.
+
+## Can the driver deliver by 09:00?
 
 **D-103 can arrive at 08:40.** The shorter route reaches that customer at 09:30 because the previous stop cannot unload until 09:00. Move D-103 ahead of D-105 and both customers get their deliveries on time.
 
@@ -12,8 +45,6 @@
 | Trip distance | 16 units | 18 units |
 
 Times in the table mark the start of unloading. Trip B keeps its 16-unit route. At D-106 the driver arrives at 09:05, waits ten minutes and starts unloading at 09:15. Both drivers leave at 08:00 with eight crates each and return empty at 09:45. Together they drive 34 units.
-
-[Order a planner for your depot](https://promotedby.ai/marketplace/a-reusable-delivery-route-planner-for-one-depot--7912) with a fictional sample of your stops and travel times. Keep customer names and addresses out of the sample.
 
 ## Try the deadline check
 
