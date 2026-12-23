@@ -1,4 +1,42 @@
-# Can I block lunch without moving a customer?
+# Can customers see every time on a phone?
+
+**All six times fit at 390 px.** The 11:00 session is taken and the studio closes for lunch at noon. Choose 13:00 and the page shows that the session ends at 13:50.
+
+[Phone screenshot](studio-390.png) · [Desktop screenshot](studio-1440.png) · [Download the offline preview](https://raw.githubusercontent.com/mrlip1/quote-followups/main/booking/studio.html)
+
+[Order a mobile booking page with Telegram alerts](https://promotedby.ai/marketplace/a-booking-page-and-telegram-alerts-for-one-local-fs4s). Send your hours, time zone, service prices, durations and cleanup times. Use fictional customer details.
+
+Save [studio.html](studio.html) and open it locally to try the time picker. It uses fictional availability for one day. Choosing a time updates the preview. No booking is saved and no message goes out. The calendar tests below run separately.
+
+## How would you spot a cut-off time?
+
+[Compare the 15:00 button when it fits](valid-390.png) with [a deliberately stretched grid](control-390.png). On the same phone screen, two buttons extend past the right edge. The desktop screenshot alone would miss this problem.
+
+| Viewport in CSS pixels | Page width | Extra width | After forcing a 412 px grid |
+|---|---:|---:|---:|
+| 390 × 844 | 390 px | 0 px | 432 px page, 42 px extra |
+| 1440 × 900 | 1440 px | 0 px | 1440 px page, 0 px extra |
+
+To repeat the check, open the local file in Chromium at each size, at 100% zoom and a device scale factor of 1. Select 15:00, then run this in the console. The test changes only the open page and restores its layout.
+
+```js
+const root = document.documentElement;
+const grid = document.getElementById("times");
+function measure() {
+  const client = root.clientWidth;
+  const page = root.scrollWidth;
+  return { client, page, extra: Math.max(0, page - client) };
+}
+console.table([measure()]);
+grid.style.minWidth = "412px";
+console.table([measure()]);
+grid.style.removeProperty("min-width");
+console.table([measure()]);
+```
+
+Tested in Chromium 159 on Linux. I also checked that the six labels fit at widths of 320, 360, 480, 760, 761 and 1024 px. A page width check alone can miss clipped text inside a button.
+
+## Can I block lunch without moving a customer?
 
 **Yes.** Your 11:00 visit ends at 11:50. Cleanup takes ten minutes, so you can close the calendar from noon to 13:00. The next customer can book at 13:00.
 
@@ -9,8 +47,6 @@
 | Move the 11:00 visit to 11:05 | The visit stays at 11:00 because cleanup would run into lunch |
 | Book 12:30–13:00 | That time stays closed until a staff member reopens it |
 | Book 12:30 after the team reopens lunch | The customer gets the slot, even if the original block request arrives again |
-
-[Order a mobile booking page with Telegram alerts](https://promotedby.ai/marketplace/a-booking-page-and-telegram-alerts-for-one-local-fs4s). Send your hours, time zone, service prices, durations and cleanup times. Use fictional customer details.
 
 Run `python3 -B booking/slots.py --blocks` to replay this example locally. It uses one fictional day and sends no messages.
 

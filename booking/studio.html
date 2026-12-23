@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Portrait sessions · Lumen studio demo</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f6f4ed; color: #192624; font: 16px/1.45 system-ui, sans-serif }
+  header, main { width: min(1056px, 100% - 40px); margin: auto }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 28px 0;
+           border-bottom: 1px solid #c7cac1; font-size: 14px }
+  strong { font-size: 22px; letter-spacing: -.06em }
+  strong::before { content: "✳"; display: inline-block; margin-right: 8px; color: #b4431d }
+  main { display: grid; grid-template-columns: 42% 50%; gap: 8%; align-items: center; padding: 60px 0 }
+  svg { display: block; width: 100%; height: auto; border-radius: 14px }
+  h1 { margin: 20px 0 6px; font: 400 clamp(36px, 4vw, 54px)/1.12 Georgia, serif; letter-spacing: -.04em }
+  h2 { font-size: 24px; margin: 0 0 2px; letter-spacing: -.04em }
+  p { margin: 0; color: #485653 }
+  fieldset { padding: 0; border: none; margin: 24px 0; min-width: 0 }
+  legend { padding: 0; margin-bottom: 12px; font-weight: 600 }
+  #times { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  label { position: relative }
+  input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+  label span { display: block; text-align: center; border: 1px solid #9ba7a1; border-radius: 10px;
+               line-height: 48px; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums }
+  input:checked + span { background: #174b42; border-color: #174b42; color: white }
+  input:checked + span::before { content: "✓ "; font-size: 14px }
+  input:focus-visible + span { outline: 3px solid #b4431d; outline-offset: 2px }
+  input:disabled + span { color: #626761; text-decoration: line-through; cursor: default;
+                         background: #e7e7df; border-color: transparent }
+  output { display: block; padding: 20px 0 6px; border-top: 1px solid #c7cac1; font-weight: 650 }
+  small { display: block; font-size: 14px; color: #485653 }
+  @media (max-width: 760px) {
+    header { padding: 15px 0 }
+    main { display: block; max-width: 520px; padding: 22px 0 }
+    svg { max-height: 176px; background: #edcd9e }
+    h1 { margin-top: 14px }
+    h2 { margin-top: 24px; font-size: 21px }
+    fieldset { margin: 18px 0 }
+    output { padding-top: 14px }
+  }
+</style>
+<header><strong>Lumen Studio</strong>Booking demo</header>
+<main>
+  <section>
+    <svg viewBox="0 0 480 380" role="img" aria-label="An empty portrait studio with a camera, a green backdrop and a stool" preserveAspectRatio="xMidYMid slice">
+      <path fill="#edcd9e" d="M0 0h480v380H0z"/>
+      <path fill="#f8e6bc" d="M85 0h77L0 192v-91zM184 0h52L0 279v-61z"/>
+      <path fill="#d69162" d="M0 284h480v96H0z"/>
+      <path fill="#28675a" d="M218 50h212v228q0 56-55 71H145q73-29 73-71z"/>
+      <path fill="#174b42" d="M213 43h222v14H213z"/>
+      <circle fill="#f7c266" cx="324" cy="167" r="75"/>
+      <ellipse cx="315" cy="311" rx="67" ry="10" fill="#174b42"/>
+      <path fill="none" stroke="#5a3426" stroke-width="10" d="M293 228l-12 81m50-81 12 81m-55-36h49"/>
+      <rect x="268" y="216" width="88" height="20" rx="6" fill="#f58b50"/>
+      <path fill="none" stroke="#192624" stroke-width="9" stroke-linecap="round" d="M118 172 57 325m61-153 56 153m-56-153v120"/>
+      <path fill="#192624" d="M70 123h18l6-12h32l6 12h14v54H70zM146 138l40-12v50l-40-12z"/>
+      <circle cx="92" cy="146" r="7" fill="#f58b50"/>
+    </svg>
+    <h1>Studio portrait</h1>
+    <p>50 minutes · One person · $85</p>
+  </section>
+  <section>
+    <h2>Saturday, January 16, 2027</h2>
+    <p>London time · Closed 12:00–13:00</p>
+    <fieldset>
+      <legend>Choose a start time</legend>
+      <div id="times">
+        <label><input type="radio" name="slot" value="10"><span>10:00</span></label>
+        <label><input type="radio" name="slot" value="11" disabled><span>11:00</span></label>
+        <label><input type="radio" name="slot" value="12" disabled><span>12:00</span></label>
+        <label><input type="radio" name="slot" value="13" checked><span>13:00</span></label>
+        <label><input type="radio" name="slot" value="14"><span>14:00</span></label>
+        <label><input type="radio" name="slot" value="15"><span>15:00</span></label>
+      </div>
+    </fieldset>
+    <output aria-live="polite">Your session is 13:00–13:50.</output>
+    <small>Preview only. Your selection stays on this page.</small>
+  </section>
+</main>
+<script>
+  const slots = document.querySelector('#times');
+  function preview() {
+    const hour = slots.querySelector(':checked').value;
+    document.querySelector('output').textContent = 'Your session is ' + hour + ':00–' + hour + ':50.';
+  }
+  slots.addEventListener('change', preview);
+  preview();
+</script>
+</html>
