@@ -1,0 +1,2 @@
+from_utc,until_utc_exclusive,as_of_utc,quotes,booked,booked_pct
+2026-12-01T00:00:00Z,2026-12-02T00:00:00Z,2026-12-04T00:00:00Z,4,2,50.00

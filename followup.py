@@ -6,6 +6,7 @@ import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 DAY = 86_400
@@ -397,6 +398,49 @@ class Ledger:
             )
         )
         writer.writerows(rows)
+
+    def write_booking_rate(self, org, stream, *, start, end, at):
+        """Count quotes first received in [start, end) and booked by the cutoff."""
+        check_id(org, "organization")
+        first, limit, cutoff = map(timestamp, (start, end, at))
+        if any(t.microsecond for t in (start, end, at)) or not first < limit <= cutoff:
+            raise ValueError("Use whole seconds with start < end <= at")
+        # A reply can stop reminders before the booking arrives. Read the
+        # event history once, keeping retries and repeated bookings in one row.
+        issued, booked = self.db.execute(
+            """WITH history AS (
+                   SELECT quote,
+                          MIN(CASE WHEN kind='issued' THEN received_at END) AS issued_at,
+                          MAX(kind='booked') AS booked
+                   FROM events
+                   WHERE org=? AND kind IN ('issued','booked') AND received_at<=?
+                   GROUP BY quote
+               )
+               SELECT COUNT(*), COALESCE(SUM(booked), 0)
+               FROM history WHERE issued_at>=? AND issued_at<?""",
+            (org, cutoff, first, limit),
+        ).fetchone()
+        percent = ""
+        if issued:
+            percent = (Decimal(100 * booked) / issued).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(
+            (
+                "from_utc",
+                "until_utc_exclusive",
+                "as_of_utc",
+                "quotes",
+                "booked",
+                "booked_pct",
+            )
+        )
+        times = [
+            t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            for t in (start, end, at)
+        ]
+        writer.writerow((*times, issued, booked, percent))
 
     def write_review(self, org, stream, *, at):
         """List open quotes for staff inspection. Only a queue check can mark a miss."""

@@ -1,5 +1,20 @@
 # Quote follow-ups
 
+## How many quotes turned into bookings?
+
+**Two of four quotes led to a booking (50%).** One customer received all four quotes on December 1. Here is what the office knew by midnight UTC at the start of December 4.
+
+| Quote | What the CRM recorded | Counts as booked? |
+|---|---|---|
+| Q-601 | The customer replied, then booked two days later | Yes |
+| Q-602 | The CRM reported the same booking twice | Yes, once |
+| Q-603 | The customer approved the price and had no booking by the cutoff | No |
+| Q-604 | The customer declined | No |
+
+[Open the one-row report](bookings.csv) or run `python3 -B demo.py --bookings`. A reply stops reminders immediately. The office can still count a later booking. The sample uses fictional data and never sends messages.
+
+[Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional examples of the events your CRM can provide, your time zone, office hours and two reminder delays.
+
 ## What happens when a rep takes over?
 
 A rep pauses two quotes to check prices an hour before the first reminder. One customer replies during the pause. When the rep finishes, **only Q-501 still has a reminder scheduled.**
@@ -12,8 +27,6 @@ A rep pauses two quotes to check prices an hour before the first reminder. One c
 | 72 hours | Preview the second reminder once | No preview |
 
 [Check the six rows](pause.csv) or run `python3 -B demo.py --pause`. The queue restarts between checks. All examples use fictional quotes and produce local previews. No messages go out.
-
-[Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional examples of the events your CRM can provide, your time zone, office hours and two reminder delays.
 
 ## Which quotes need a person?
 
@@ -129,6 +142,7 @@ The second command presents four timed scenes in about 21 seconds. Use a termina
 - The queue stops on `accepted`, `declined`, `changes_requested`, a manual `closed` event or a `staff_contact` event such as a logged call. The event log keeps the exact reason. Use a new quote ID and explicit permission for a revised offer.
 - After checking the queue, call `store.write_review("A", stream, at=now)` for a fresh CSV. A missed last reminder appears as `missed_final` when the queue marks it too late. Otherwise `no_reply` starts 24 hours after the actual second preview. Only open, unexpired quotes appear. A stop removes the quote from the next export. A saved CSV is a snapshot.
 - An event retry preserves the original schedule. A different event ID for the same quote cannot reopen it. Conflicting IDs are rejected.
+- Use `store.write_booking_rate("A", stream, start=start, end=end, at=cutoff)` with timezone-aware times in whole seconds. Choose a completed period. Each quote belongs to the period of its first recorded issue, including the start and excluding the end. All quotes count, even without reminder consent. A matching `booked` event received by the cutoff counts once, even if it arrived before the issue event. An empty period leaves the percentage blank. This measures recorded bookings. It cannot tell you about cancellations, payments or the effect of reminders.
 - Concurrent workers serialize local decisions. This demonstration assumes a trusted office ID and an accurate clock. It includes no authentication or external message delivery.
 
 ## Rebuild the video

@@ -14,6 +14,41 @@ from followup import Ledger
 START = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
 
 
+def bookings(path):
+    """Count bookings even when a reply stopped the reminders first."""
+    with Ledger(path) as store:
+        for number in range(601, 605):
+            store.record(
+                "A", f"i{number}", "issued", "C6", f"Q-{number}", at=START, consent=True
+            )
+        store.record(
+            "A", "reply", "replied", "C6", "Q-601", at=START + timedelta(hours=1)
+        )
+        store.record(
+            "A", "ok", "accepted", "C6", "Q-603", at=START + timedelta(hours=2)
+        )
+        store.record(
+            "A", "no", "declined", "C6", "Q-604", at=START + timedelta(hours=3)
+        )
+        store.record(
+            "A", "visit", "booked", "C6", "Q-602", at=START + timedelta(hours=4)
+        )
+
+    with Ledger(path) as store:
+        store.record(
+            "A", "visit", "booked", "C6", "Q-602", at=START + timedelta(days=1)
+        )
+        store.record("A", "call", "booked", "C6", "Q-601", at=START + timedelta(days=2))
+        start = START.replace(hour=0)
+        store.write_booking_rate(
+            "A",
+            sys.stdout,
+            start=start,
+            end=start + timedelta(days=1),
+            at=start + timedelta(days=3),
+        )
+
+
 def pause_demo(path):
     """A sales rep checks two prices. One customer replies during the pause."""
     with Ledger(path) as store:
@@ -365,11 +400,18 @@ def main():
         action="store_true",
         help="show a price check and a reply during a pause",
     )
+    modes.add_argument(
+        "--bookings",
+        action="store_true",
+        help="count bookings from one day's quotes as CSV",
+    )
     args = parser.parse_args()
     live = args.play and sys.stdout.isatty()
     with TemporaryDirectory(
         prefix="quotes-", dir=Path(__file__).resolve().parent
     ) as folder:
+        if args.bookings:
+            return bookings(Path(folder) / "demo.db")
         if args.pause:
             return pause_demo(Path(folder) / "demo.db")
         if args.review:

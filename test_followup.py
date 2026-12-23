@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfoNotFoundError
 
-from demo import decisions, expiry, pause_demo, review, scenes, weekend
+from demo import bookings, decisions, expiry, pause_demo, review, scenes, weekend
 from followup import Conflict, Ledger, Result
 
 T = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
@@ -50,6 +50,81 @@ class FollowUpTests(unittest.TestCase):
         output = StringIO()
         store.write_review(org, output, at=at)
         return list(csv.DictReader(StringIO(output.getvalue())))
+
+    def rate(self, store, start=T, end=None, at=None, org="A"):
+        output = StringIO()
+        store.write_booking_rate(
+            org, output, start=start, end=end or later(24), at=at or later(72)
+        )
+        (row,) = csv.DictReader(StringIO(output.getvalue()))
+        return row["quotes"], row["booked"], row["booked_pct"]
+
+    def test_booking_rate_sample_survives_retries_and_replies(self):
+        with redirect_stdout(StringIO()) as output:
+            bookings(self.path)
+        self.assertEqual(
+            output.getvalue(), Path(__file__).with_name("bookings.csv").read_text()
+        )
+        with Ledger(self.path) as s:
+            self.assertEqual(self.rate(s, at=later(47)), ("4", "1", "25.00"))
+            self.assertEqual(self.rate(s, at=later(48)), ("4", "2", "50.00"))
+            self.assertEqual(s.counts("A"), {"cancelled": 8})
+
+    def test_booking_rate_uses_first_issue_and_exclusive_end(self):
+        with Ledger(self.path) as s:
+            issue(s, at=later(-1))
+            issue(s, event="retry", at=later(1))
+            issue(s, event="first", quote="first")
+            issue(s, event="last", quote="last", at=later(24) - timedelta(seconds=1))
+            issue(s, event="next", quote="next", at=later(24))
+            for quote in ("q1", "last", "next"):
+                s.record("A", "book-" + quote, "booked", "p1", quote, at=later(25))
+            east = timezone(timedelta(hours=3))
+            self.assertEqual(
+                self.rate(s, start=T.astimezone(east)), ("2", "1", "50.00")
+            )
+            self.assertEqual(
+                self.rate(s, start=later(24), end=later(48)), ("1", "1", "100.00")
+            )
+            self.assertEqual(
+                self.rate(s, start=later(48), end=later(72)), ("0", "0", "")
+            )
+
+    def test_booking_rate_separates_offices_and_leaves_reminders_alone(self):
+        with Ledger(self.path) as s:
+            issue(s)
+            issue(s, org="B")
+            s.record("B", "book", "booked", "p1", "q1", at=later(1))
+            s.record("A", "other", "booked", "p1", "unknown", at=later(1))
+            changes = s.db.total_changes
+            self.assertEqual(self.rate(s), ("1", "0", "0.00"))
+            self.assertEqual(self.rate(s, org="B"), ("1", "1", "100.00"))
+            self.assertEqual(s.db.total_changes, changes)
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q1", 1)])
+
+    def test_booking_before_issue_and_repeated_booking_count_once(self):
+        with Ledger(self.path) as s:
+            s.record("A", "book", "booked", "p1", "q1", at=later(-1))
+            issue(s)
+            issue(s, event="e2", quote="q2", consent=False)
+            issue(s, event="e3", quote="q3")
+            s.record("A", "again", "booked", "p1", "q1", at=later(2))
+            s.record("A", "approved", "accepted", "p1", "q2", at=later(3))
+            self.assertEqual(self.rate(s), ("3", "1", "33.33"))
+
+    def test_booking_rate_rejects_bad_windows_before_writing(self):
+        with Ledger(self.path) as s:
+            for start, end, cutoff in [
+                (T, T, later(4)),
+                (later(3), later(2), later(4)),
+                (T, later(2), later(1)),
+                (T, later(2), later(4).replace(tzinfo=None)),
+                (T.replace(microsecond=1), later(2), later(4)),
+            ]:
+                output = StringIO()
+                with self.assertRaises(ValueError):
+                    s.write_booking_rate("A", output, start=start, end=end, at=cutoff)
+                self.assertEqual(output.getvalue(), "")
 
     def test_pause_sample_and_reply_during_price_check(self):
         with redirect_stdout(StringIO()) as output:
