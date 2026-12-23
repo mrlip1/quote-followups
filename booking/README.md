@@ -1,4 +1,20 @@
-# When can the next customer book?
+# Can I block lunch without moving a customer?
+
+**Yes.** Your 11:00 visit ends at 11:50. Cleanup takes ten minutes, so you can close the calendar from noon to 13:00. The next customer can book at 13:00.
+
+| Someone tries to… | What happens |
+|---|---|
+| Start lunch early at 11:55 | The calendar keeps the last five minutes for cleanup |
+| Block noon to 13:00 | The team gets the full hour |
+| Move the 11:00 visit to 11:05 | The visit stays at 11:00 because cleanup would run into lunch |
+| Book 12:30–13:00 | That time stays closed until a staff member reopens it |
+| Book 12:30 after the team reopens lunch | The customer gets the slot, even if the original block request arrives again |
+
+[Order a mobile booking page with Telegram alerts](https://promotedby.ai/marketplace/a-booking-page-and-telegram-alerts-for-one-local-fs4s). Send your hours, time zone, service prices, durations and cleanup times. Use fictional customer details.
+
+Run `python3 -B booking/slots.py --blocks` to replay this example locally. It uses one fictional day and sends no messages.
+
+## When can the next customer book after cleanup?
 
 **At 11:00.** A 50-minute visit starts at 10:00. The customer leaves at 10:50 and the team has ten minutes to reset the room.
 
@@ -10,11 +26,11 @@
 | Move it to 11:30 | Confirms 11:30–12:20 and reserves cleanup until 12:30 |
 | Book the next visit at 12:20 | Keeps the room closed until 12:30 |
 
-Run `python3 -B booking/slots.py --buffer` for the full example. [Order a booking page with Telegram alerts](https://promotedby.ai/marketplace/a-booking-page-and-telegram-alerts-for-one-local-fs4s) for one business and calendar. Send your hours, time zone, prices, visit lengths and cleanup minutes per service. Use fictional customer details.
+Run `python3 -B booking/slots.py --buffer` for the full cleanup example.
 
 ## Can I move my appointment without losing it?
 
-**Yes. If the new slot is busy, the original booking stays in the calendar.** In this second example, the services have no cleanup time. A customer has an hour booked at 10:00. Another visit runs from 11:00 to 11:30.
+**Yes. If the new slot is busy, the original booking stays in the calendar.** In this example, the services have no cleanup time. A customer has an hour booked at 10:00. Another visit runs from 11:00 to 11:30.
 
 | The operator tries to… | Result | Customer's appointment |
 |---|---|---|
@@ -45,6 +61,7 @@ Run these commands from the repository root with Python 3.10 or later. No accoun
 ```sh
 python3 -B booking/slots.py
 python3 -B booking/slots.py --buffer
+python3 -B booking/slots.py --blocks
 python3 -B -m unittest -v test_booking
 ```
 
@@ -54,8 +71,10 @@ Set cleanup time when you book. For example, `reserve(path, "A", 600, 650, buffe
 
 For a move, pass the original request ID, a fresh ID and the new start in minutes after midnight. The duration and cleanup time stay the same. Both must fit within the day. Retry a successful move with the same IDs and start. Use the replacement ID for any later change. The [tests](../test_booking.py) include competing moves, a simulated write failure and a retry after cancellation.
 
+To block lunch, call `block_time(path, "lunch", 720, 780)`. Use `0, 1440` for a whole day. An existing visit, cleanup interval or active block prevents an overlapping block. If a customer and a staff member claim the same time together, only the first write succeeds. To reopen lunch, call `release_time(path, "lunch")`. Use a fresh ID to close it again. Staff blocks are separate from visits, so cancelling a visit cannot reopen lunch.
+
 The example covers one calendar and one fictional day. It makes no network requests, opens no real appointments and sends no messages.
 
 ## What's included in the mobile booking page?
 
-Customers can book one of up to ten services, each with its own optional cleanup time. Your team can view, move or cancel visits. You get the source, setup instructions and tests for competing bookings and rescheduling. You control hosting and add the Telegram bot token on your server.
+Customers can book one of up to ten services, each with its own optional cleanup time. Your team can block and reopen time, view bookings and move or cancel visits. You get the source, setup instructions and tests for competing requests. You control hosting and add the Telegram bot token on your server.

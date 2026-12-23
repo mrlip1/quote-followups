@@ -8,9 +8,12 @@ from tempfile import TemporaryDirectory
 from threading import Barrier
 
 from booking.slots import (
+    block_time,
     cancel,
     initialize,
+    release_time,
     replay,
+    replay_blocks,
     replay_buffer,
     reschedule,
     reserve,
@@ -121,6 +124,108 @@ class BookingTests(unittest.TestCase):
         self.assertEqual(reserve(old, "C", 660, 710, buffer=15), "confirmed")
         self.assertEqual(reschedule(old, "A", "D", 710), "unavailable")
         self.assertEqual(reschedule(old, "A", "D", 725), "moved")
+
+    def test_lunch_protects_cleanup_in_both_directions_and_on_a_move(self):
+        reserve(self.path, "A", 660, 710, buffer=10)
+        self.assertEqual(block_time(self.path, "lunch", 719, 780), "unavailable")
+        self.assertEqual(block_time(self.path, "lunch", 720, 780), "blocked")
+        self.assertEqual(block_time(self.path, "shift", 680, 700), "unavailable")
+        self.assertEqual(block_time(self.path, "meeting", 779, 810), "unavailable")
+        self.assertEqual(reschedule(self.path, "A", "B", 661), "unavailable")
+        self.assertEqual(self.active(), [("A", 660, 710)])
+        self.assertEqual(reserve(self.path, "C", 750, 780), "unavailable")
+        self.assertEqual(reschedule(self.path, "A", "B", 780), "moved")
+        self.assertEqual(reserve(self.path, "C", 660, 710, buffer=11), "unavailable")
+        self.assertEqual(reserve(self.path, "C", 660, 710, buffer=10), "confirmed")
+        self.assertEqual(self.active(), [("C", 660, 710), ("B", 780, 830)])
+
+    def test_retry_after_reopening_cannot_close_the_slot_again(self):
+        self.assertEqual(block_time(self.path, "A", 0, 1440), "blocked")
+        initialize(self.path)
+        self.assertEqual(block_time(self.path, "A", 0, 1440), "already blocked")
+        for start in (0, 720, 1439):
+            self.assertEqual(reserve(self.path, "A", start, start + 1), "unavailable")
+        self.assertFalse(cancel(self.path, "A"))
+        self.assertEqual(reschedule(self.path, "A", "B", 60), "inactive")
+        self.assertTrue(release_time(self.path, "A"))
+        initialize(self.path)
+        self.assertEqual(block_time(self.path, "A", 0, 1440), "released")
+        with self.assertRaises(ValueError):
+            block_time(self.path, "A", 10, 60)
+        self.assertEqual(reserve(self.path, "A", 0, 1440), "confirmed")
+        self.assertFalse(release_time(self.path, "A"))
+        self.assertEqual(self.active(), [("A", 0, 1440)])
+
+    def test_invalid_block_and_adjacent_blocks(self):
+        for args in [
+            ("", 0, 5),
+            ("A", True, 10),
+            ("A", 10, 12.5),
+            ("A", 20, 20),
+            ("A", 10, 9),
+            ("A", -1, 10),
+            ("A", 0, 1441),
+        ]:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                block_time(self.path, *args)
+        with self.assertRaises(ValueError):
+            release_time(self.path, "  ")
+        self.assertEqual(block_time(self.path, "A", 0, 1), "blocked")
+        self.assertEqual(block_time(self.path, "B", 1, 1440), "blocked")
+        self.assertTrue(release_time(self.path, "A"))
+        self.assertEqual(reserve(self.path, "A", 0, 1), "confirmed")
+        self.assertEqual(reserve(self.path, "B", 1, 2), "unavailable")
+
+    def test_staff_and_customer_compete_for_cleanup_minutes(self):
+        barrier = Barrier(2, timeout=5)
+
+        def attempt(staff):
+            barrier.wait()
+            if staff:
+                return block_time(self.path, "lunch", 715, 780)
+            return reserve(self.path, "A", 660, 710, buffer=10)
+
+        with ThreadPoolExecutor(2) as pool:
+            result = tuple(pool.map(attempt, (True, False)))
+        self.assertIn(
+            result, [("blocked", "unavailable"), ("unavailable", "confirmed")]
+        )
+        self.assertEqual(
+            self.active(), [] if result[0] == "blocked" else [("A", 660, 710)]
+        )
+        self.assertEqual(release_time(self.path, "lunch"), result[0] == "blocked")
+
+    def test_previously_booked_cleanup_survives_adding_blocks(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("DROP TABLE staff_blocks")
+            db.execute(
+                "INSERT INTO visits (request, start, finish, buffer) VALUES ('A',660,710,10)"
+            )
+        initialize(self.path)
+        self.assertEqual(block_time(self.path, "gap", 710, 720), "unavailable")
+        self.assertEqual(block_time(self.path, "gap", 720, 780), "blocked")
+        self.assertEqual(self.active(), [("A", 660, 710)])
+
+    def test_block_walkthrough(self):
+        with redirect_stdout(StringIO()) as out:
+            replay_blocks(self.path)
+        self.assertEqual(
+            [line.split()[-1] for line in out.getvalue().splitlines()],
+            [
+                "confirmed",
+                "unavailable",
+                "blocked",
+                "unavailable",
+                "booked",
+                "unavailable",
+                "confirmed",
+                "confirmed",
+                "released",
+            ],
+        )
+        self.assertEqual(
+            self.active(), [("A", 660, 710), ("C", 750, 780), ("D", 780, 810)]
+        )
 
     def test_buffer_walkthrough(self):
         with redirect_stdout(StringIO()) as out:

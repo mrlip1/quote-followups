@@ -30,6 +30,13 @@ def initialize(path):
                    replacement TEXT UNIQUE NOT NULL
                )"""
         )
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS staff_blocks (
+                   block_id TEXT PRIMARY KEY NOT NULL,
+                   start INTEGER NOT NULL, finish INTEGER NOT NULL,
+                   released INTEGER NOT NULL DEFAULT 0
+               )"""
+        )
 
 
 def _check_id(request):
@@ -40,9 +47,51 @@ def _check_id(request):
 def _overlaps(db, start, busy_until, exclude=None):
     return db.execute(
         """SELECT 1 FROM visits WHERE cancelled=0
-           AND request IS NOT ? AND start < ? AND finish + buffer > ? LIMIT 1""",
-        (exclude, busy_until, start),
+           AND request IS NOT :exclude AND start < :end AND finish + buffer > :start
+           UNION ALL
+           SELECT 1 FROM staff_blocks WHERE released=0
+           AND start < :end AND finish > :start LIMIT 1""",
+        {"exclude": exclude, "end": busy_until, "start": start},
     ).fetchone()
+
+
+def block_time(path, block_id, start, finish):
+    """Close a free interval to bookings. Existing visits and cleanup take priority."""
+    _check_id(block_id)
+    if (
+        type(start) is not int
+        or type(finish) is not int
+        or not 0 <= start < finish <= 1440
+    ):
+        raise ValueError("The block must fit in one day")
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        previous = db.execute(
+            "SELECT start, finish, released FROM staff_blocks WHERE block_id=?",
+            (block_id,),
+        ).fetchone()
+        if previous:
+            if previous[:2] != (start, finish):
+                raise ValueError("This block ID already has different times")
+            return "released" if previous[2] else "already blocked"
+        if _overlaps(db, start, finish):
+            return "unavailable"
+        db.execute(
+            "INSERT INTO staff_blocks (block_id, start, finish) VALUES (?, ?, ?)",
+            (block_id, start, finish),
+        )
+        return "blocked"
+
+
+def release_time(path, block_id):
+    """Release a staff block and keep its ID so a late retry cannot close it again."""
+    _check_id(block_id)
+    with closing(sqlite3.connect(path)) as db, db:
+        changed = db.execute(
+            "UPDATE staff_blocks SET released=1 WHERE block_id=? AND released=0",
+            (block_id,),
+        )
+        return changed.rowcount == 1
 
 
 def reserve(path, request, start, finish, *, buffer=0):
@@ -182,12 +231,54 @@ def replay_buffer(path):
     print("12:30–13:00   Next possible visit          ", reserve(path, "E", 750, 780))
 
 
+def replay_blocks(path):
+    initialize(path)
+    print(
+        "11:00–11:50   Visit A + 10 min cleanup    ",
+        reserve(path, "A", 660, 710, buffer=10),
+    )
+    print(
+        "11:55–13:00   Start lunch during cleanup  ",
+        block_time(path, "lunch", 715, 780),
+    )
+    print(
+        "12:00–13:00   Block lunch after cleanup   ",
+        block_time(path, "lunch", 720, 780),
+    )
+    print("11:05–11:55   Move A, cleanup until 12:05 ", reschedule(path, "A", "B", 665))
+    print(
+        "11:00–11:50   Original time for A         ",
+        reserve(path, "A", 660, 710, buffer=10),
+    )
+    print("12:30–13:00   Try to book during lunch    ", reserve(path, "C", 750, 780))
+    print("13:00–13:30   Next possible visit         ", reserve(path, "D", 780, 810))
+    if not release_time(path, "lunch"):
+        raise RuntimeError("Could not reopen lunch")
+    print("12:30–13:00   After reopening lunch       ", reserve(path, "C", 750, 780))
+    print(
+        "12:00–13:00   Retry the old block request ",
+        block_time(path, "lunch", 720, 780),
+    )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--buffer", action="store_true", help="Show a ten-minute cleanup"
+    parser.set_defaults(run=replay)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--buffer",
+        dest="run",
+        action="store_const",
+        const=replay_buffer,
+        help="Show a ten-minute cleanup",
+    )
+    mode.add_argument(
+        "--blocks",
+        dest="run",
+        action="store_const",
+        const=replay_blocks,
+        help="Close and reopen a lunch break",
     )
     args = parser.parse_args()
     with TemporaryDirectory() as folder:
-        run = replay_buffer if args.buffer else replay
-        run(Path(folder) / "day.db")
+        args.run(Path(folder) / "day.db")
