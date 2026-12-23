@@ -1,0 +1,66 @@
+[
+  {
+    "order_id": "0001",
+    "date": "2026-02-24",
+    "item": "Tea tin",
+    "quantity": "2",
+    "unit_price": "8.25",
+    "total": "16.50"
+  },
+  {
+    "order_id": "0002",
+    "date": "2026-02-25",
+    "item": "Paper filters",
+    "quantity": "3",
+    "unit_price": "0.10",
+    "total": "0.30"
+  },
+  {
+    "order_id": "0003",
+    "date": "2026-02-26",
+    "item": "Strainer",
+    "quantity": "1",
+    "unit_price": "6.40",
+    "total": "6.40"
+  },
+  {
+    "order_id": "0005",
+    "date": "2026-02-28",
+    "item": "Travel mug",
+    "quantity": "2",
+    "unit_price": "17.95",
+    "total": "35.90"
+  },
+  {
+    "order_id": "0006",
+    "date": "2026-03-01",
+    "item": "Glass pot",
+    "quantity": "1",
+    "unit_price": "24.60",
+    "total": "24.60"
+  },
+  {
+    "order_id": "0007",
+    "date": "2026-03-01",
+    "item": "Tea, green",
+    "quantity": "4",
+    "unit_price": "3.20",
+    "total": "12.80"
+  },
+  {
+    "order_id": "0009",
+    "date": "2026-03-02",
+    "item": "Cocoa",
+    "quantity": "8",
+    "unit_price": "2.45",
+    "total": "19.60"
+  },
+  {
+    "order_id": "0010",
+    "date": "2026-03-03",
+    "item": "Ceramic cup",
+    "quantity": "6",
+    "unit_price": "6.75",
+    "total": "40.50"
+  }
+]

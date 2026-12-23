@@ -11,6 +11,8 @@ The report groups all records that disagree on the same key. It names every fiel
 
 [Original CSV](quotes.csv) · [Clean JSON](clean.json) · [Row report](report.json)
 
+**Checking a sales export?** [See the two orders we held back](sales/). One date does not exist. Three bags at 7.05 came through as 21.14. Ask for the optional sales check at the same price.
+
 ## Where did each record go?
 
 | Result | Input records | What happened |

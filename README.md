@@ -89,6 +89,8 @@ For the booking step, [try closing the calendar for lunch](booking/). A customer
 
 [See the eight-record import example](import/). Four quotes are ready. The review list points to two different prices for the same quote and one missing quote number. Use the report to trace each decision back to the original CSV.
 
+[Check ten sales before import](import/sales/). Eight passed. One order has a February 29 date in 2026. Another is a cent short. The report shows the expected total and leaves the original prices alone.
+
 ## Keep quote IDs intact in a command-line export
 
 [Apply a three-line Python patch](cli/). The fixed command keeps `0042` and `42` separate, sends clean JSON through a pipe and returns an error if the input ends halfway through a record.

@@ -1,0 +1,92 @@
+{
+  "key": [
+    "order_id"
+  ],
+  "input_rows": 10,
+  "counts": {
+    "kept": 8,
+    "duplicate": 0,
+    "conflict": 0,
+    "missing_key": 0,
+    "invalid_sale": 2
+  },
+  "review": [
+    {
+      "result": "invalid_sale",
+      "records": [
+        4
+      ],
+      "columns": [
+        "date"
+      ],
+      "issues": {
+        "date": "invalid_date"
+      }
+    },
+    {
+      "result": "invalid_sale",
+      "records": [
+        8
+      ],
+      "columns": [
+        "total"
+      ],
+      "issues": {
+        "total": "total_mismatch"
+      },
+      "expected_total": "21.15"
+    }
+  ],
+  "rows": [
+    {
+      "record": 1,
+      "result": "kept",
+      "output_record": 1
+    },
+    {
+      "record": 2,
+      "result": "kept",
+      "output_record": 2
+    },
+    {
+      "record": 3,
+      "result": "kept",
+      "output_record": 3
+    },
+    {
+      "record": 4,
+      "result": "invalid_sale",
+      "group_start": 4
+    },
+    {
+      "record": 5,
+      "result": "kept",
+      "output_record": 4
+    },
+    {
+      "record": 6,
+      "result": "kept",
+      "output_record": 5
+    },
+    {
+      "record": 7,
+      "result": "kept",
+      "output_record": 6
+    },
+    {
+      "record": 8,
+      "result": "invalid_sale",
+      "group_start": 8
+    },
+    {
+      "record": 9,
+      "result": "kept",
+      "output_record": 7
+    },
+    {
+      "record": 10,
+      "result": "kept",
+      "output_record": 8
+    }
+  ]
+}
