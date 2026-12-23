@@ -1,0 +1,7 @@
+hour,quote,follow_up,reminder_1,reminder_2,next_due_utc
+24,Q-501,paused,pending,pending,
+24,Q-502,paused,pending,pending,
+27,Q-501,open,cancelled,pending,2026-12-04T09:00:00Z
+27,Q-502,replied,cancelled,cancelled,
+72,Q-501,open,cancelled,previewed,
+72,Q-502,replied,cancelled,cancelled,

@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfoNotFoundError
 
-from demo import decisions, expiry, review, scenes, weekend
+from demo import decisions, expiry, pause_demo, review, scenes, weekend
 from followup import Conflict, Ledger, Result
 
 T = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
@@ -50,6 +50,145 @@ class FollowUpTests(unittest.TestCase):
         output = StringIO()
         store.write_review(org, output, at=at)
         return list(csv.DictReader(StringIO(output.getvalue())))
+
+    def test_pause_sample_and_reply_during_price_check(self):
+        with redirect_stdout(StringIO()) as output:
+            pause_demo(self.path)
+        self.assertEqual(
+            output.getvalue(), Path(__file__).with_name("pause.csv").read_text()
+        )
+        rows = list(csv.reader(StringIO(output.getvalue())))[1:]
+        self.assertEqual(
+            [r[2] for r in rows],
+            ["paused", "paused", "open", "replied", "open", "replied"],
+        )
+        self.assertEqual([r[5] for r in rows if r[5]], ["2026-12-04T09:00:00Z"])
+        with Ledger(self.path) as s:
+            self.assertEqual(s.counts("A"), {"cancelled": 3, "previewed": 1})
+            self.assertEqual(s.preview_due("A", at=later(72)), [])
+            self.assertEqual(
+                [r["quote"] for r in self.review_list(s, later(96))], ["Q-501"]
+            )
+
+    def test_pause_skips_only_due_steps_and_only_on_one_quote(self):
+        with Ledger(self.path) as s:
+            issue(s)
+            issue(s, event="e2", quote="q2")
+            issue(s, org="B")
+            self.assertEqual(
+                s.pause("A", "q1", "check", at=later(22)), Result("paused")
+            )
+        with Ledger(self.path) as s:
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q2", 1)])
+            self.assertEqual(s.preview_due("B", at=later(24)), [("q1", 1)])
+            self.assertEqual(
+                next(s.report_rows("A", at=later(24)))[2:],
+                ("paused", "pending", "pending", None),
+            )
+            self.assertEqual(
+                s.resume("A", "q1", "check", at=later(24)), Result("pause_ended", 1)
+            )
+            self.assertEqual(s.preview_due("A", at=later(24)), [])
+            self.assertEqual(s.preview_due("A", at=later(72)), [("q1", 2), ("q2", 2)])
+
+    def test_pause_retries_cannot_lift_a_later_hold(self):
+        with Ledger(self.path) as s:
+            issue(s)
+            s.pause("A", "q1", "first", at=T)
+            self.assertEqual(s.resume("A", "q1", "first", at=later(4)).affected, 0)
+            self.assertEqual(
+                s.pause("A", "q1", "first", at=later(5)), Result("duplicate")
+            )
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q1", 1)])
+            s.pause("A", "q1", "second", at=later(25))
+        with Ledger(self.path) as s:
+            self.assertEqual(
+                s.pause("A", "q1", "second", at=later(26)), Result("duplicate")
+            )
+            self.assertEqual(
+                s.resume("A", "q1", "first", at=later(27)), Result("duplicate")
+            )
+            with self.assertRaises(Conflict):
+                s.pause("A", "q1", "third", at=later(28))
+            self.assertEqual(s.preview_due("A", at=later(96)), [])
+            self.assertEqual(self.review_list(s, later(96)), [])
+            self.assertEqual(s.resume("A", "q1", "second", at=later(97)).affected, 1)
+            self.assertEqual(s.counts("A"), {"previewed": 1, "cancelled": 1})
+            self.assertEqual(self.review_list(s, later(98)), [])
+
+    def test_pause_does_not_override_opt_out_contact_or_expiry(self):
+        with Ledger(self.path) as s:
+            for n in ("1", "2", "3"):
+                issue(
+                    s,
+                    event="e" + n,
+                    customer="c" + n,
+                    quote="q" + n,
+                    expires_at=later(30),
+                )
+                s.pause("A", "q" + n, "hold", at=T)
+            s.record("A", "stop", "opted_out", "c1", at=later(1))
+            s.record("A", "call", "staff_contact", "c2", "q2", at=later(2))
+            for hour in (30, 31):
+                rows = list(s.report_rows("A", at=later(hour)))
+                self.assertEqual(
+                    [r[2] for r in rows], ["opted_out", "staff_contact", "expired"]
+                )
+                self.assertTrue(
+                    all(r[3:] == ("cancelled", "cancelled", None) for r in rows)
+                )
+                if hour == 30:
+                    for n in ("1", "2", "3"):
+                        s.resume("A", "q" + n, "hold", at=later(30))
+            self.assertEqual(s.preview_due("A", at=later(31)), [])
+            self.assertEqual(s.counts("A"), {"cancelled": 6})
+
+    def test_pause_hides_an_open_quote_already_due_for_review(self):
+        with Ledger(self.path) as s:
+            issue(s)
+            s.preview_due("A", at=later(72))
+            self.assertEqual(len(self.review_list(s, later(96))), 1)
+            s.pause("A", "q1", "check", at=later(96))
+            self.assertEqual(self.review_list(s, later(97)), [])
+            s.resume("A", "q1", "check", at=later(98))
+            self.assertEqual(self.review_list(s, later(98))[0]["reason"], "no_reply")
+
+    def test_invalid_pauses_leave_the_schedule_unchanged(self):
+        with Ledger(self.path) as s:
+            issue(s, consent=False)
+            issue(s, quote="q2", event="e2", expires_at=later(5))
+            for quote in ("unknown", "q1", "q2"):
+                with self.assertRaises(Conflict):
+                    s.pause("A", quote, "hold", at=later(5))
+            issue(s, quote="q3", event="e3")
+            with self.assertRaises(ValueError):
+                s.pause("A", "q3", "", at=later(6))
+            s.pause("A", "q3", "hold", at=later(7))
+            with self.assertRaises(Conflict):
+                s.resume("A", "q3", "hold", at=later(6))
+            with self.assertRaises(Conflict):
+                s.resume("A", "q3", "wrong", at=later(8))
+            self.assertEqual(s.preview_due("A", at=later(24)), [])
+
+    def test_concurrent_resume_and_pickup_cannot_replay_due_reminder(self):
+        with Ledger(self.path) as s:
+            issue(s)
+            s.pause("A", "q1", "check", at=later(20))
+
+        def worker(action):
+            with Ledger(self.path) as s:
+                if action == "resume":
+                    return s.resume("A", "q1", "check", at=later(25))
+                return s.preview_due("A", at=later(25))
+
+        with ThreadPoolExecutor(max_workers=3) as workers:
+            results = list(workers.map(worker, ("resume", "read", "resume")))
+        self.assertEqual(results[1], [])
+        self.assertCountEqual(
+            results[::2], [Result("pause_ended", 1), Result("duplicate")]
+        )
+        with Ledger(self.path) as s:
+            self.assertEqual(s.preview_due("A", at=later(72)), [("q1", 2)])
 
     def test_review_sample_matches_after_restart(self):
         with redirect_stdout(StringIO()) as output:

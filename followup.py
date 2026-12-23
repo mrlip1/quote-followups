@@ -37,6 +37,13 @@ CREATE TABLE IF NOT EXISTS deadlines (
     PRIMARY KEY (org, quote),
     FOREIGN KEY (org, quote) REFERENCES quotes(org, quote)
 );
+CREATE TABLE IF NOT EXISTS pauses (
+    org TEXT, quote TEXT, pause_id TEXT, started_at INTEGER NOT NULL,
+    ended_at INTEGER CHECK (ended_at >= started_at),
+    PRIMARY KEY (org, quote, pause_id),
+    FOREIGN KEY (org, quote) REFERENCES quotes(org, quote)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS active_pause ON pauses(org, quote) WHERE ended_at IS NULL;
 CREATE TABLE IF NOT EXISTS reminders (
     org TEXT, quote TEXT, step INTEGER, due INTEGER NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('pending', 'cancelled', 'previewed', 'expired')),
@@ -243,6 +250,59 @@ class Ledger:
             ).rowcount
             return Result(kind, count)
 
+    def pause(self, org, quote, pause_id, *, at):
+        """Hold one open quote during a staff review. Each pause needs a new ID."""
+        check_id(org, "organization")
+        check_id(quote, "quote")
+        check_id(pause_id, "pause")
+        now = timestamp(at)
+        with self._write() as sql:
+            seen = sql(
+                "SELECT 1 FROM pauses WHERE org=? AND quote=? AND pause_id=?",
+                (org, quote, pause_id),
+            ).fetchone()
+            if seen:
+                return Result("duplicate")
+            row = sql(
+                """SELECT p.pause_id FROM quotes q
+                   LEFT JOIN deadlines d USING (org, quote)
+                   LEFT JOIN pauses p ON p.org=q.org AND p.quote=q.quote AND p.ended_at IS NULL
+                   WHERE q.org=? AND q.quote=? AND q.state='open'
+                     AND (d.expires_at IS NULL OR d.expires_at>?)""",
+                (org, quote, now),
+            ).fetchone()
+            if row is None or row[0] is not None:
+                raise Conflict("An open quote without an active pause is required")
+            sql("INSERT INTO pauses VALUES (?,?,?,?,NULL)", (org, quote, pause_id, now))
+            return Result("paused")
+
+    def resume(self, org, quote, pause_id, *, at):
+        """End only this pause. Never reopen a stopped quote or replay old reminders."""
+        check_id(org, "organization")
+        check_id(quote, "quote")
+        check_id(pause_id, "pause")
+        now = timestamp(at)
+        key = org, quote, pause_id
+        with self._write() as sql:
+            row = sql(
+                "SELECT started_at, ended_at FROM pauses WHERE org=? AND quote=? AND pause_id=?",
+                key,
+            ).fetchone()
+            if row is None or now < row[0]:
+                raise Conflict("No matching pause at that time")
+            if row[1] is not None:
+                return Result("duplicate")
+            sql(
+                "UPDATE pauses SET ended_at=? WHERE org=? AND quote=? AND pause_id=?",
+                (now, *key),
+            )
+            count = sql(
+                """UPDATE reminders SET status='cancelled', decided_at=?
+                   WHERE org=? AND quote=? AND status='pending' AND due<=?""",
+                (now, org, quote, now),
+            ).rowcount
+            return Result("pause_ended", count)
+
     def preview_due(self, org, *, at):
         """Consume local previews once. Never contact anyone or emit a delivery job."""
         check_id(org, "organization")
@@ -268,6 +328,8 @@ class Ledger:
                 """SELECT r.quote, r.step, r.due FROM reminders r
                           JOIN quotes q USING (org, quote)
                           WHERE r.org=? AND r.status='pending' AND r.due<=?
+                            AND NOT EXISTS (SELECT 1 FROM pauses p
+                               WHERE p.org=r.org AND p.quote=r.quote AND p.ended_at IS NULL)
                             AND q.state='open' AND NOT EXISTS
                               (SELECT 1 FROM opt_outs o
                                WHERE o.org=q.org AND o.customer=q.customer)
@@ -295,15 +357,18 @@ class Ledger:
         return self.db.execute(
             """WITH schedule AS (
                    SELECT q.org, q.quote, q.customer, q.state, r.step, r.due,
+                          p.pause_id IS NOT NULL AS paused,
                           d.expires_at<=:now AS expired,
                           CASE WHEN r.status='pending' AND d.expires_at<=:now
                                THEN 'cancelled' ELSE r.status END AS status
                    FROM quotes q LEFT JOIN reminders r USING (org, quote)
                    LEFT JOIN deadlines d USING (org, quote)
+                   LEFT JOIN pauses p ON p.org=q.org AND p.quote=q.quote AND p.ended_at IS NULL
                    WHERE q.org=:org
                )
                SELECT q.quote, q.customer,
                       CASE WHEN q.state='open' AND q.expired THEN 'expired'
+                           WHEN q.state='open' AND q.paused THEN 'paused'
                            WHEN q.state='replied' THEN
                           (SELECT e.kind FROM events e
                            WHERE e.org=q.org AND e.quote=q.quote AND e.kind!='issued'
@@ -312,7 +377,7 @@ class Ledger:
                       MAX(CASE WHEN q.step=1 THEN q.status END),
                       MAX(CASE WHEN q.step=2 THEN q.status END),
                       strftime('%Y-%m-%dT%H:%M:%SZ',
-                               MIN(CASE WHEN q.status='pending' THEN q.due END),
+                               MIN(CASE WHEN q.status='pending' AND NOT q.paused THEN q.due END),
                                'unixepoch')
                FROM schedule q GROUP BY q.quote ORDER BY q.quote""",
             {"org": org, "now": now},
@@ -350,6 +415,8 @@ class Ledger:
                    LEFT JOIN deadlines d USING (org, quote)
                    WHERE q.org=:org AND q.state='open' AND r.step=2
                      AND r.status IN ('expired', 'previewed')
+                     AND NOT EXISTS (SELECT 1 FROM pauses p
+                         WHERE p.org=q.org AND p.quote=q.quote AND p.ended_at IS NULL)
                      AND (d.expires_at IS NULL OR d.expires_at>:now)
                )
                SELECT quote, customer, reason,

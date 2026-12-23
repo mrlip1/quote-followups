@@ -14,6 +14,36 @@ from followup import Ledger
 START = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
 
 
+def pause_demo(path):
+    """A sales rep checks two prices. One customer replies during the pause."""
+    with Ledger(path) as store:
+        for quote, customer in (("Q-501", "C501"), ("Q-502", "C502")):
+            store.record("A", quote, "issued", customer, quote, at=START, consent=True)
+            store.pause("A", quote, "check-price", at=START + timedelta(hours=23))
+
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(
+        ("hour", "quote", "follow_up", "reminder_1", "reminder_2", "next_due_utc")
+    )
+    for hour in (24, 27, 72):
+        now = START + timedelta(hours=hour)
+        with Ledger(path) as store:
+            if hour == 27:
+                store.record(
+                    "A",
+                    "reply",
+                    "replied",
+                    "C502",
+                    "Q-502",
+                    at=START + timedelta(hours=25),
+                )
+                for quote in ("Q-501", "Q-502"):
+                    store.resume("A", quote, "check-price", at=now)
+            store.preview_due("A", at=now)
+            for quote, _, state, first, second, due in store.report_rows("A", at=now):
+                writer.writerow((hour, quote, state, first, second, due))
+
+
 def review(path):
     """One missed check and one unanswered quote need different follow-ups."""
     next_day = START + timedelta(days=1)
@@ -330,11 +360,18 @@ def main():
     modes.add_argument(
         "--review", action="store_true", help="list open quotes for staff review as CSV"
     )
+    modes.add_argument(
+        "--pause",
+        action="store_true",
+        help="show a price check and a reply during a pause",
+    )
     args = parser.parse_args()
     live = args.play and sys.stdout.isatty()
     with TemporaryDirectory(
         prefix="quotes-", dir=Path(__file__).resolve().parent
     ) as folder:
+        if args.pause:
+            return pause_demo(Path(folder) / "demo.db")
         if args.review:
             return review(Path(folder) / "demo.db")
         if args.weekend:
