@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
 
-from stock.watch import export, observe, replay
+from stock.watch import Discount, export, observe, replay
 
 
 class StockTests(unittest.TestCase):
@@ -17,7 +17,9 @@ class StockTests(unittest.TestCase):
         self.db = Path(folder.name) / "check.db"
         self.now = datetime(2026, 12, 1, 10, tzinfo=timezone.utc)
 
-    def check(self, minute, available, cents=700, sku="A", *, below=None):
+    def check(
+        self, minute, available, cents=700, sku="A", *, below=None, discount=None
+    ):
         when = self.now + timedelta(minutes=minute)
         return observe(
             self.db,
@@ -25,6 +27,7 @@ class StockTests(unittest.TestCase):
             when,
             {"available": available, "cents": cents},
             below_cents=below,
+            discount=discount,
         )
 
     def history(self):
@@ -88,6 +91,92 @@ class StockTests(unittest.TestCase):
         self.assertFalse(self.check(8, True, 0, below=700))
         self.assertFalse(self.check(9, True, 701, below=700))
         self.assertTrue(self.check(10, True, 0, below=700))
+
+    def test_minimum_discount_preview_and_history(self):
+        self.assertEqual(
+            replay(self.db, discount_alert=True),
+            [
+                (
+                    "At least 30% off USD 40.00 · Blue mug, 12 oz\n"
+                    "USD 28.00 · 2026-12-01 12:20 UTC\n"
+                    "https://shop.example/products/mug-12"
+                )
+            ],
+        )
+        self.assertEqual(replay(self.db, discount_alert=True), [])
+        self.assertEqual(
+            self.history(),
+            Path(__file__).with_name("stock").joinpath("discount.csv").read_text(),
+        )
+
+    def test_fractional_cent_limit_and_rearming(self):
+        # 30% off $29.99 allows $20.993 at most. $21 is too high.
+        rule = Discount(2999, 30)
+        for minute, (stock, cents, alert) in enumerate(
+            [
+                (True, 2999, False),
+                (True, 2100, False),
+                (True, 2099, True),
+                (None, 2200, False),
+                (True, 1800, False),
+                (False, 1700, False),
+                (True, 2000, True),
+                (True, 2100, False),
+                (True, 2099, True),
+            ]
+        ):
+            with self.subTest(minute=minute):
+                self.assertIs(self.check(minute, stock, cents, discount=rule), alert)
+
+    def test_first_discounted_reading_sets_a_baseline_even_after_missing_data(self):
+        rule = Discount(4000, 30)
+        self.assertFalse(self.check(0, None, 2800, discount=rule))
+        self.assertFalse(self.check(1, True, 2800, discount=rule))
+        self.assertFalse(self.check(2, True, 2700, discount=rule))
+        self.assertFalse(self.check(3, True, 2801, discount=rule))
+        self.assertTrue(self.check(4, True, 2800, discount=rule))
+
+    def test_rules_cannot_change_on_retry_even_with_the_same_cutoff(self):
+        self.assertFalse(self.check(0, False, 2700, discount=Discount(4000, 30)))
+        for rule in [None, Discount(3500, 20), Discount(4000, 31)]:
+            with self.assertRaisesRegex(ValueError, "different rule"):
+                self.check(0, False, 2700, discount=rule)
+        with self.assertRaisesRegex(ValueError, "different rule"):
+            self.check(1, True, 2800, below=2801)
+        self.assertTrue(self.check(1, True, 2800, discount=Discount(4000, 30)))
+
+    def test_mixed_rules_remain_separate_in_export(self):
+        self.check(0, False, 100, "A")
+        self.check(0, False, 100, "B", below=100)
+        self.check(0, False, 100, "C", discount=Discount(200, 50))
+        self.assertTrue(self.check(1, True, 100, "A"))
+        self.assertFalse(self.check(1, True, 100, "B", below=100))
+        self.assertTrue(self.check(1, True, 100, "C", discount=Discount(200, 50)))
+        rows = list(csv.DictReader(StringIO(self.history())))
+        self.assertEqual(len(rows), 6)
+        for row in rows:
+            self.assertEqual(
+                (row["reference_usd"], row["min_percent_off"]),
+                ("2.00", "50") if row["sku"] == "C" else ("", ""),
+            )
+
+    def test_discount_limits_and_conflicting_modes(self):
+        for invalid in (True, 0, -1, 2**63, 1.0, "25"):
+            with self.assertRaises(ValueError):
+                Discount(invalid, 30)
+            with self.assertRaises(ValueError):
+                Discount(4000, invalid)
+        with self.assertRaises(ValueError):
+            Discount(100, 101)
+        with self.assertRaises(ValueError):
+            self.check(0, True, below=100, discount=Discount(100, 1))
+        with self.assertRaises(ValueError):
+            self.check(0, True, discount=(4000, 30))
+        with self.assertRaises(ValueError):
+            replay(self.db, price_alert=True, discount_alert=True)
+        self.assertFalse(self.db.exists())
+        self.assertFalse(self.check(1, True, 1, discount=Discount(1, 100)))
+        self.assertTrue(self.check(2, True, 0, discount=Discount(1, 100)))
 
     def test_target_is_per_product_and_persists_across_retries(self):
         self.assertFalse(self.check(0, False, below=700))

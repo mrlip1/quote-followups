@@ -1,4 +1,27 @@
-# When can you buy the mug for less than $25?
+# When is the mug really 30% off?
+
+You set a $40 reference price and want at least 30% off. **$28.01 misses by one cent.** The $27 offer is sold out. The first qualifying offer is $28 at 12:20 UTC.
+
+```text
+At least 30% off USD 40.00 · Blue mug, 12 oz
+USD 28.00 · 2026-12-01 12:20 UTC
+https://shop.example/products/mug-12
+```
+
+[Open the six checks in discount.csv](discount.csv) · [Order a Telegram monitor](https://promotedby.ai/marketplace/telegram-alerts-when-a-price-or-stock-level-chan-2dyw)
+
+| UTC | In stock | USD | Decision |
+|---|---|---|---|
+| 12:00 | Yes | 40.00 | Save the first reading |
+| 12:05 | Yes | 28.01 | The discount is 29.975% |
+| 12:10 | No | 27.00 | Sold out |
+| 12:15 | Unknown | 28.00 | Wait for stock confirmation |
+| 12:20 | Yes | 28.00 | Preview once at exactly 30% off |
+| 12:25 | Yes | 26.00 | Already qualifies, stay quiet |
+
+You choose a fixed reference price for each product. Further drops use that same reference. A confirmed sellout or a smaller discount resets the alert. The preview uses fictional data and stays on your machine.
+
+## When can you buy the mug for less than $25?
 
 At 11:05 the mug costs $24 but the shop has none left. At 11:10 it returns at exactly $25. The first confirmed offer below your target arrives at **11:20 UTC**.
 
@@ -47,6 +70,8 @@ https://shop.example/products/mug-12
 Run these commands from the repository root with Python 3.10 or newer.
 
 ```sh
+python3 -B stock/watch.py --discount
+python3 -B stock/watch.py --discount --history
 python3 -B stock/watch.py --price
 python3 -B stock/watch.py --price --history
 python3 -B stock/watch.py
@@ -56,10 +81,14 @@ python3 -B -m unittest -v test_stock
 
 Each check reopens a temporary SQLite file. A complete reading needs a stock flag and a price in cents. The first complete reading sets a baseline. The monitor compares later checks with the last complete reading for that product. It rejects a conflicting retry or a late reading that would rewind the history.
 
-Use `observe(..., below_cents=2500)` for a strict price limit. Omit the limit to track restocks. Each product keeps one rule in its history. To change a rule, start a fresh history.
+Pick one rule per product. To change a rule, start a fresh history.
+
+- `observe(..., discount=Discount(4000, 30))` checks for at least 30% off $40. The comparison uses integer cents before rounding. The CSV includes the reference and minimum percentage for products with a discount rule.
+- `observe(..., below_cents=2500)` checks for a price strictly below $25.
+- `observe(...)` with neither option tracks restocks.
 
 The shop, product link and checks are fictional. This offline demo tests the decision to create a preview. It makes no network requests and sends no messages.
 
 ## Get alerts from your own feed
 
-[Order a Telegram monitor for one JSON feed](https://promotedby.ai/marketplace/telegram-alerts-when-a-price-or-stock-level-chan-2dyw). Choose restocks or in-stock price alerts for up to 100 products. For price alerts, you can set a different target for each item. Send a sample response, the documented rate limit and the fields for the product name and link. You run the monitor and set the bot token on your server.
+[Order a Telegram monitor for one JSON feed](https://promotedby.ai/marketplace/telegram-alerts-when-a-price-or-stock-level-chan-2dyw). Choose one alert type for up to 100 products. For discount alerts, send each item's reference price and minimum whole percentage. For fixed price alerts, send a price limit per item. Include a sample response, the documented rate limit and the fields for the product name and link. You run the monitor and set the bot token on your server.

@@ -1,0 +1,7 @@
+checked_utc,sku,in_stock,price_usd,result,reference_usd,min_percent_off
+2026-12-01T12:00:00Z,MUG-12,yes,40.00,baseline,40.00,30
+2026-12-01T12:05:00Z,MUG-12,yes,28.01,discount too small,40.00,30
+2026-12-01T12:10:00Z,MUG-12,no,27.00,sold out,40.00,30
+2026-12-01T12:15:00Z,MUG-12,,28.00,incomplete,40.00,30
+2026-12-01T12:20:00Z,MUG-12,yes,28.00,minimum discount met,40.00,30
+2026-12-01T12:25:00Z,MUG-12,yes,26.00,still discounted,40.00,30

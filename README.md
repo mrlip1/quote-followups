@@ -95,7 +95,7 @@ For the booking step, [try closing the calendar for lunch](booking/). A customer
 
 ## Check stock before sending an alert
 
-[Compare price alerts and restock alerts](stock/). The shop shows $24 for a sold-out mug. The first chance to buy it below $25 comes at 11:20, for $24.50. Each demo includes six checks, a CSV and one local preview.
+[Compare discount, price and restock alerts](stock/). At $28.01 a $40 mug misses a 30% discount by one cent. The $27 offer is sold out. Only the $28 offer triggers a preview. Each demo includes six checks, a CSV and one local preview.
 
 ## Which crates go on each truck?
 
