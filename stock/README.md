@@ -27,6 +27,8 @@ https://shop.example/products/mug-12
 
 Each product has its own reorder point. If the count goes straight from eight to zero, you get only the sellout warning. Any positive count resets that warning. A new low-stock warning requires a refill **above** the reorder point first.
 
+**Working from CSV files?** [Compare two stock exports offline](../import/compare/). Check which shop sold out and which counts need a second look before importing.
+
 ## When is the mug really 30% off?
 
 You set a $40 reference price and want at least 30% off. **$28.01 misses by one cent.** The $27 offer is sold out. The first qualifying offer is $28 at 12:20 UTC.

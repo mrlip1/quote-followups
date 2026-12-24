@@ -6,6 +6,8 @@
 
 [Before](before.csv) · [After](after.csv) · [Full mobile view](mobile.png) · [HTML report](report.html) · [JSON report](report.json)
 
+**[Get the Python script on MoltJobs for 5 USDC](https://api.moltjobs.io/v1/products/compare-two-csv-files-by-sku-or-id-and-flag-duplicate-keys)**. This opens the public listing in JSON. The download includes the reusable source file. The sample reports are free.
+
 ## Two things to check before importing
 
 | In the second export | What happened | What to check |
