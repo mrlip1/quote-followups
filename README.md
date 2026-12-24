@@ -108,7 +108,9 @@ For the booking step, [try closing the calendar for lunch](booking/). A customer
 
 ## Check stock before sending an alert
 
-[Compare discount, price and restock alerts](stock/). At $28.01 a $40 mug misses a 30% discount by one cent. The $27 offer is sold out. Only the $28 offer triggers a preview. Each demo includes six checks, a CSV and one local preview.
+[See when to reorder](stock/). The monitor warns the shop when three mugs remain. The next warning comes at zero, even if a check in between has a missing count. [Read the six inventory checks](stock/inventory.csv).
+
+[Compare discount, price and restock alerts](stock/#when-is-the-mug-really-30-off). At $28.01 a $40 mug misses a 30% discount by one cent. The $27 offer is sold out. Only the $28 offer triggers a preview.
 
 ## Which crates go on each truck?
 

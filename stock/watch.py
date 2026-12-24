@@ -38,6 +38,15 @@ DISCOUNT_READINGS = (
     ("12:20", {"available": True, "cents": 2800}),
     ("12:25", {"available": True, "cents": 2600}),
 )
+REORDER_AT = 3
+INVENTORY_READINGS = (
+    ("13:00", {"units": 8}),
+    ("13:05", {"units": 3}),
+    ("13:10", {"units": 2}),
+    ("13:15", {}),
+    ("13:20", {"units": 0}),
+    ("13:25", {"units": 0}),
+)
 
 
 @dataclass(frozen=True)
@@ -86,8 +95,31 @@ def classify(previous, available, cents, below_cents, discount=None):
     return "in stock below target"
 
 
-def observe(path, sku, when, item, *, below_cents=None, discount=None):
-    """Detect entry into the chosen in-stock condition for one product."""
+def inventory_change(previous, units, reorder_at):
+    if units is None:
+        return "incomplete"
+    if previous is None:
+        return "baseline"
+    if units == 0:
+        return "out of stock" if previous else "still empty"
+    if units > reorder_at:
+        return "above reorder point"
+    if previous > reorder_at:
+        return "low stock"
+    return "within reorder range"
+
+
+def has_counts(db):
+    return any(row[1] == "units" for row in db.execute("PRAGMA table_info(history)"))
+
+
+def observe(path, sku, when, item, *, below_cents=None, discount=None, reorder_at=None):
+    """Record a check and indicate whether to preview an alert for this SKU."""
+    if reorder_at is not None:
+        if type(reorder_at) is not int or not 0 < reorder_at < 2**63:
+            raise ValueError("Reorder point needs a positive whole unit count")
+        if below_cents is not None or discount is not None:
+            raise ValueError("Choose one alert rule")
     if discount is not None and (
         not isinstance(discount, Discount) or below_cents is not None
     ):
@@ -105,15 +137,28 @@ def observe(path, sku, when, item, *, below_cents=None, discount=None):
         available = None
     if type(cents) is not int or not 0 <= cents < 2**63:
         cents = None
+    units = None
+    if reorder_at is not None:
+        # Count on hand is authoritative. A price or availability flag alone
+        # cannot establish a stock level, especially a sellout.
+        count = item.get("units") if isinstance(item, dict) else None
+        if type(count) is int and 0 <= count < 2**63:
+            units = count
+        available = units > 0 if units is not None else None
+        cents = None
 
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         db.execute(
             """CREATE TABLE IF NOT EXISTS history (
                    sku TEXT NOT NULL, utc TEXT NOT NULL, available INTEGER,
-                   cents INTEGER, result TEXT NOT NULL, PRIMARY KEY (sku, utc)
+                   cents INTEGER, result TEXT NOT NULL, units INTEGER,
+                   reorder_at INTEGER, PRIMARY KEY (sku, utc)
                )"""
         )
+        if not has_counts(db):
+            db.execute("ALTER TABLE history ADD COLUMN units INTEGER")
+            db.execute("ALTER TABLE history ADD COLUMN reorder_at INTEGER")
         db.execute(
             """CREATE TABLE IF NOT EXISTS targets (
                    sku TEXT PRIMARY KEY, below_cents INTEGER NOT NULL
@@ -125,11 +170,12 @@ def observe(path, sku, when, item, *, below_cents=None, discount=None):
                    min_percent INTEGER NOT NULL
                )"""
         )
-        latest, saved_target = db.execute(
-            """SELECT max(utc), (SELECT below_cents FROM targets WHERE sku=?)
-               FROM history WHERE sku=?""",
-            (sku, sku),
-        ).fetchone()
+        latest, saved_reorder, saved_target = db.execute(
+            """SELECT utc, reorder_at, below_cents
+               FROM history LEFT JOIN targets USING (sku)
+               WHERE sku=? ORDER BY utc DESC LIMIT 1""",
+            (sku,),
+        ).fetchone() or (None, None, None)
         saved_discount = db.execute(
             "SELECT reference_cents, min_percent FROM discounts WHERE sku=?", (sku,)
         ).fetchone()
@@ -139,31 +185,48 @@ def observe(path, sku, when, item, *, below_cents=None, discount=None):
                 db.execute("INSERT INTO discounts VALUES (?, ?, ?)", (sku, *rule))
             elif below_cents is not None:
                 db.execute("INSERT INTO targets VALUES (?, ?)", (sku, below_cents))
-        elif saved_target != below_cents or saved_discount != rule:
+        elif (saved_target, saved_discount, saved_reorder) != (
+            below_cents,
+            rule,
+            reorder_at,
+        ):
             raise ValueError("Use a new history for a different rule")
 
         existing = db.execute(
-            "SELECT available, cents FROM history WHERE sku=? AND utc=?", (sku, utc)
+            "SELECT available, cents, units FROM history WHERE sku=? AND utc=?",
+            (sku, utc),
         ).fetchone()
         if existing:
-            if existing != (available, cents):
+            if existing != (available, cents, units):
                 raise ValueError("Conflicting retry")
             return False
 
         if latest and utc < latest:
             raise ValueError("Out-of-order check")
         previous = db.execute(
-            """SELECT available, cents FROM history WHERE sku=?
-               AND available IS NOT NULL AND cents IS NOT NULL
+            """SELECT available, cents, units FROM history WHERE sku=?
+               AND result <> 'incomplete'
                ORDER BY utc DESC LIMIT 1""",
             (sku,),
         ).fetchone()
-        result = classify(previous, available, cents, below_cents, discount)
+        if reorder_at is not None:
+            result = inventory_change(previous and previous[2], units, reorder_at)
+        else:
+            result = classify(
+                previous and previous[:2], available, cents, below_cents, discount
+            )
         db.execute(
-            "INSERT INTO history VALUES (?, ?, ?, ?, ?)",
-            (sku, utc, available, cents, result),
+            """INSERT INTO history (sku, utc, available, cents, result, units, reorder_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (sku, utc, available, cents, result, units, reorder_at),
         )
-        return result in {"restocked", "in stock below target", "minimum discount met"}
+        return result in {
+            "restocked",
+            "in stock below target",
+            "minimum discount met",
+            "low stock",
+            "out of stock",
+        }
 
 
 def price(cents):
@@ -174,7 +237,7 @@ def export(path, stream):
     writer = csv.writer(stream, lineterminator="\n")
     with closing(sqlite3.connect(path)) as db:
         db.execute("BEGIN")
-        # Keep the existing CSV layout for histories without discount rules.
+        # Retain the original format when optional rules are absent.
         rules = {}
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='discounts'").fetchone():
             rules = {
@@ -186,21 +249,32 @@ def export(path, stream):
         header = ["checked_utc", "sku", "in_stock", "price_usd", "result"]
         if rules:
             header.extend(["reference_usd", "min_percent_off"])
+        counts = (
+            has_counts(db)
+            and db.execute(
+                "SELECT 1 FROM history WHERE reorder_at IS NOT NULL LIMIT 1"
+            ).fetchone()
+        )
+        if counts:
+            header.extend(["units", "reorder_at"])
         writer.writerow(header)
         rows = db.execute(
-            "SELECT utc, sku, available, cents, result FROM history ORDER BY utc, sku"
+            "SELECT utc, sku, available, cents, result"
+            + (", units, reorder_at" if counts else "")
+            + " FROM history ORDER BY utc, sku"
         )
-        for utc, sku, available, cents, result in rows:
+        for utc, sku, available, cents, result, *inventory in rows:
             stamp = datetime.fromisoformat(utc).isoformat().replace("+00:00", "Z")
             state = {None: "", 1: "yes", 0: "no"}[available]
             row = [stamp, sku, state, price(cents), result]
             if rules:
                 row.extend(rules.get(sku, ["", ""]))
+            row.extend(inventory)
             writer.writerow(row)
 
 
-def replay(path, *, price_alert=False, discount_alert=False):
-    if price_alert and discount_alert:
+def replay(path, *, price_alert=False, discount_alert=False, inventory_alert=False):
+    if sum((price_alert, discount_alert, inventory_alert)) > 1:
         raise ValueError("Choose one alert rule")
     previews = []
     readings = PRICE_READINGS if price_alert else READINGS
@@ -212,17 +286,26 @@ def replay(path, *, price_alert=False, discount_alert=False):
         discount = Discount(4000, 30)
         reference = price(discount.reference_cents)
         headline = f"At least {discount.min_percent}% off USD {reference}"
+    if inventory_alert:
+        readings = INVENTORY_READINGS
+    rule = {
+        "below_cents": target,
+        "discount": discount,
+        "reorder_at": REORDER_AT if inventory_alert else None,
+    }
     for hhmm, item in readings:
         when = datetime.fromisoformat(f"2026-12-01T{hhmm}:00+00:00")
-        if observe(path, PRODUCT, when, item, below_cents=target, discount=discount):
+        if observe(path, PRODUCT, when, item, **rule):
+            if inventory_alert:
+                headline = "Low stock" if item["units"] else "Out of stock"
+                detail = f"{PRODUCT} · {item['units']} left · Reorder at {REORDER_AT}"
+            else:
+                detail = f"USD {price(item['cents'])}"
             previews.append(
-                f"{headline} · {NAME}\n"
-                f"USD {price(item['cents'])} · {when:%Y-%m-%d %H:%M} UTC\n{LINK}"
+                f"{headline} · {NAME}\n{detail} · {when:%Y-%m-%d %H:%M} UTC\n{LINK}"
             )
             # Retry the exact event after closing and reopening the file.
-            if observe(
-                path, PRODUCT, when, item, below_cents=target, discount=discount
-            ):
+            if observe(path, PRODUCT, when, item, **rule):
                 raise RuntimeError("Duplicate preview")
     return previews
 
@@ -233,10 +316,18 @@ if __name__ == "__main__":
     rule = parser.add_mutually_exclusive_group()
     rule.add_argument("--price", action="store_true", help="try the USD 25 price alert")
     rule.add_argument("--discount", action="store_true", help="try 30%% off USD 40")
+    rule.add_argument(
+        "--inventory", action="store_true", help="flag low and empty stock"
+    )
     args = parser.parse_args()
     with TemporaryDirectory() as folder:
         path = Path(folder) / "shop.db"
-        alerts = replay(path, price_alert=args.price, discount_alert=args.discount)
+        alerts = replay(
+            path,
+            price_alert=args.price,
+            discount_alert=args.discount,
+            inventory_alert=args.inventory,
+        )
         if args.history:
             export(path, sys.stdout)
         else:

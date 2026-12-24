@@ -1,0 +1,7 @@
+checked_utc,sku,in_stock,price_usd,result,units,reorder_at
+2026-12-01T13:00:00Z,MUG-12,yes,,baseline,8,3
+2026-12-01T13:05:00Z,MUG-12,yes,,low stock,3,3
+2026-12-01T13:10:00Z,MUG-12,yes,,within reorder range,2,3
+2026-12-01T13:15:00Z,MUG-12,,,incomplete,,3
+2026-12-01T13:20:00Z,MUG-12,no,,out of stock,0,3
+2026-12-01T13:25:00Z,MUG-12,no,,still empty,0,3

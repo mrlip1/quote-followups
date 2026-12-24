@@ -1,6 +1,8 @@
 import csv
+import sqlite3
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
@@ -34,6 +36,124 @@ class StockTests(unittest.TestCase):
         output = StringIO()
         export(self.db, output)
         return output.getvalue()
+
+    def inventory(self, minute, units, sku="A", threshold=3):
+        return observe(
+            self.db,
+            sku,
+            self.now + timedelta(minutes=minute),
+            {"units": units},
+            reorder_at=threshold,
+        )
+
+    def test_inventory_preview_and_history(self):
+        alerts = replay(self.db, inventory_alert=True)
+        self.assertEqual(len(alerts), 2)
+        self.assertIn(
+            "Low stock · Blue mug, 12 oz\nMUG-12 · 3 left · Reorder at 3", alerts[0]
+        )
+        self.assertIn("13:05 UTC", alerts[0])
+        self.assertIn("Out of stock · Blue mug, 12 oz\nMUG-12 · 0 left", alerts[1])
+        self.assertIn("13:20 UTC", alerts[1])
+        self.assertEqual(replay(self.db, inventory_alert=True), [])
+        self.assertEqual(
+            self.history(),
+            Path(__file__).with_name("stock").joinpath("inventory.csv").read_text(),
+        )
+
+    def test_direct_sellout_and_partial_replenishment(self):
+        readings = [8, 0, 0, 2, 3, 0, 4, 2, 1, 3, 5, 3]
+        alerts = [i for i, units in enumerate(readings) if self.inventory(i, units)]
+        self.assertEqual(alerts, [1, 5, 7, 11])
+        history = list(csv.DictReader(StringIO(self.history())))
+        self.assertEqual(
+            [history[i]["result"] for i in alerts],
+            ["out of stock", "out of stock", "low stock", "low stock"],
+        )
+
+    def test_missing_units_do_not_mean_zero_or_reset_warnings(self):
+        self.assertFalse(
+            observe(self.db, "A", self.now, {"available": False}, reorder_at=3)
+        )
+        self.assertFalse(self.inventory(1, 2))
+        invalid = [False, True, None, -1, 0.0, "0", [], 2**63]
+        for i, value in enumerate(invalid, 2):
+            self.assertFalse(self.inventory(i, value))
+        self.assertFalse(self.inventory(10, 1))
+        self.assertTrue(self.inventory(11, 0))
+        rows = list(csv.DictReader(StringIO(self.history())))
+        self.assertEqual(rows[1]["result"], "baseline")
+        self.assertEqual(sum(r["result"] == "incomplete" for r in rows), 9)
+        self.assertTrue(
+            all(
+                r["in_stock"] == r["units"] == ""
+                for r in rows
+                if r["result"] == "incomplete"
+            )
+        )
+        self.assertEqual((rows[-1]["in_stock"], rows[-1]["units"]), ("no", "0"))
+
+    def test_reorder_rule_and_check_identity(self):
+        for limit in (False, -1, 0, 3.5, "3", 2**63):
+            with self.assertRaises(ValueError):
+                self.inventory(0, 3, threshold=limit)
+        for other in ({"below_cents": 99}, {"discount": Discount(100, 50)}):
+            with self.assertRaises(ValueError):
+                observe(self.db, "A", self.now, {"units": 4}, reorder_at=3, **other)
+        with self.assertRaises(ValueError):
+            replay(self.db, price_alert=True, inventory_alert=True)
+        self.assertFalse(self.db.exists())
+        self.assertFalse(self.inventory(0, None))
+        with self.assertRaisesRegex(ValueError, "different rule"):
+            self.inventory(1, 6, threshold=4)
+        with self.assertRaisesRegex(ValueError, "different rule"):
+            self.check(1, False)
+        self.assertFalse(self.inventory(2, 5))
+        with self.assertRaisesRegex(ValueError, "Conflicting retry"):
+            self.inventory(2, 7)
+        with self.assertRaisesRegex(ValueError, "Out-of-order"):
+            self.inventory(1, 0)
+        self.assertTrue(self.inventory(3, 3))
+        self.assertFalse(self.inventory(2, 5))
+
+    def test_legacy_history_with_new_inventory_products(self):
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("""CREATE TABLE history (
+                sku TEXT NOT NULL, utc TEXT NOT NULL, available INTEGER,
+                cents INTEGER, result TEXT NOT NULL, PRIMARY KEY (sku, utc))""")
+            db.execute(
+                "INSERT INTO history VALUES ('A', ?, 0, 700, 'baseline')",
+                (self.now.isoformat(timespec="microseconds"),),
+            )
+        old = self.history()
+        self.assertTrue(self.check(1, True))
+        self.assertTrue(self.history().startswith(old))
+        self.assertFalse(self.inventory(1, 6, "B", 5))
+        self.assertFalse(self.inventory(1, 6, "C"))
+        self.assertTrue(self.inventory(2, 4, "B", 5))
+        self.assertFalse(self.inventory(2, 4, "C"))
+        self.assertFalse(self.check(2, True, sku="D", discount=Discount(900, 10)))
+        with self.assertRaisesRegex(ValueError, "different rule"):
+            self.inventory(2, 0)
+        rows = list(csv.DictReader(StringIO(self.history())))
+        self.assertEqual(len(rows), 7)
+        for row in rows:
+            self.assertEqual(
+                row["reorder_at"], {"B": "5", "C": "3"}.get(row["sku"], "")
+            )
+            self.assertEqual(row["reference_usd"], "9.00" if row["sku"] == "D" else "")
+
+    def test_simultaneous_sellout_only_emits_once(self):
+        self.inventory(0, 2)
+        barrier = Barrier(2, timeout=5)
+
+        def check_zero(_):
+            barrier.wait()
+            return self.inventory(1, 0)
+
+        with ThreadPoolExecutor(2) as pool:
+            self.assertCountEqual(pool.map(check_zero, range(2)), [False, True])
+        self.assertEqual(len(self.history().splitlines()), 3)
 
     def test_sample_and_published_history(self):
         self.assertEqual(
