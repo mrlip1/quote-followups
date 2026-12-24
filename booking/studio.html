@@ -3,9 +3,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Portrait sessions · Lumen studio demo</title>
 <style>
   * { box-sizing: border-box }
+  [hidden] { display: none !important }
   body { margin: 0; background: #f6f4ed; color: #192624; font: 16px/1.45 system-ui, sans-serif }
   header, main { width: min(1056px, 100% - 40px); margin: auto }
   header { display: flex; align-items: center; justify-content: space-between; padding: 28px 0;
@@ -15,34 +17,62 @@
   main { display: grid; grid-template-columns: 42% 50%; gap: 8%; align-items: center; padding: 60px 0 }
   svg { display: block; width: 100%; height: auto; border-radius: 14px }
   h1 { margin: 20px 0 6px; font: 400 clamp(36px, 4vw, 54px)/1.12 Georgia, serif; letter-spacing: -.04em }
-  h2 { font-size: 24px; margin: 0 0 2px; letter-spacing: -.04em }
-  p { margin: 0; color: #485653 }
-  fieldset { padding: 0; border: none; margin: 24px 0; min-width: 0 }
-  legend { padding: 0; margin-bottom: 12px; font-weight: 600 }
-  #times { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  h2 { margin: 6px 0 14px; font: 400 36px/1.15 Georgia, serif; letter-spacing: -.04em }
+  h2:focus { outline: none }
+  p, small { color: #485653; margin: 0 }
+  small { display: block; font-size: 14px }
+  fieldset { padding: 0; border: none; margin: 0 0 24px; min-width: 0 }
+  legend { padding: 0; margin-bottom: 10px; width: 100%; font-weight: 650 }
+  legend small { float: right; font-weight: 400; line-height: 1.65 }
+  .choices { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  #service { margin: 0 }
+  #services { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 20px }
   label { position: relative }
   input { position: absolute; width: 1px; height: 1px; opacity: 0 }
   label span { display: block; text-align: center; border: 1px solid #9ba7a1; border-radius: 10px;
-               line-height: 48px; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums }
+               line-height: 46px; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums }
+  #services span { padding: 11px 0; line-height: 1.45 }
+  #services small { font-weight: 450 }
   input:checked + span { background: #174b42; border-color: #174b42; color: white }
+  input:checked + span small { color: #ecf7e9 }
   input:checked + span::before { content: "✓ "; font-size: 14px }
-  input:focus-visible + span { outline: 3px solid #b4431d; outline-offset: 2px }
+  input:focus-visible + span, button:focus-visible { outline: 3px solid #b4431d; outline-offset: 2px }
   input:disabled + span { color: #626761; text-decoration: line-through; cursor: default;
                          background: #e7e7df; border-color: transparent }
-  output { display: block; padding: 20px 0 6px; border-top: 1px solid #c7cac1; font-weight: 650 }
-  small { display: block; font-size: 14px; color: #485653 }
+  output { display: block; padding: 18px 0 14px; border-top: 1px solid #c7cac1; font-weight: 650 }
+  button { width: 100%; padding: 13px 8px; min-height: 48px; border-radius: 10px; border: none;
+           font: inherit; font-weight: 650; cursor: pointer; background: #a63d1a; color: white }
+  @media (hover:hover) {
+    input:enabled:not(:checked) + span:hover { background: #e0ece4; border-color: #174b42 }
+    button:enabled:hover { background: #823113 }
+  }
+  button:disabled { background: #deded5; color: #525c58; cursor: default }
+  .note { text-align: center; margin-top: 10px }
+  aside { padding: 20px; border-radius: 12px; border-left: 5px solid #28675a; margin: 24px 0;
+          background: #e2ebe2; line-height: 1.65 }
+  aside b { display: block; margin-bottom: 6px; color: #174b42 }
   @media (max-width: 760px) {
-    header { padding: 15px 0 }
-    main { display: block; max-width: 520px; padding: 22px 0 }
-    svg { max-height: 176px; background: #edcd9e }
-    h1 { margin-top: 14px }
-    h2 { margin-top: 24px; font-size: 21px }
-    fieldset { margin: 18px 0 }
-    output { padding-top: 14px }
+    header { padding: 14px 0 }
+    main { display: block; max-width: 520px; padding: 18px 0 }
+    svg { max-height: 142px; background: #edcd9e }
+    h1 { margin: 13px 0 0 }
+    #services { margin: 14px 0 24px }
+    #services span { padding: 8px 0 }
+    fieldset { margin-bottom: 18px }
+    legend { margin-bottom: 7px }
+    output { padding: 12px 0 }
+    h2 { margin-top: 24px; font-size: 30px }
+  }
+  @media (max-width: 360px) {
+    strong { font-size: 19px }
+    .choices { gap: 6px }
+    #services small { font-size: 13px }
+    svg { max-height: 106px }
   }
 </style>
 <header><strong>Lumen Studio</strong>Booking demo</header>
-<main>
+<noscript>Enable JavaScript to try this offline calendar.</noscript>
+<main hidden>
   <section>
     <svg viewBox="0 0 480 380" role="img" aria-label="An empty portrait studio with a camera, a green backdrop and a stool" preserveAspectRatio="xMidYMid slice">
       <path fill="#edcd9e" d="M0 0h480v380H0z"/>
@@ -58,34 +88,146 @@
       <path fill="#192624" d="M70 123h18l6-12h32l6 12h14v54H70zM146 138l40-12v50l-40-12z"/>
       <circle cx="92" cy="146" r="7" fill="#f58b50"/>
     </svg>
-    <h1>Studio portrait</h1>
-    <p>50 minutes · One person · $85</p>
+    <h1>Studio portraits</h1>
+    <fieldset id="service" aria-label="Choose a portrait session">
+      <div id="services" class="choices">
+        <label><input type="radio" name="service" value="solo" checked><span>One person<small>50 min · $85</small></span></label>
+        <label><input type="radio" name="service" value="duo"><span>Two people<small>100 min · $145</small></span></label>
+      </div>
+    </fieldset>
   </section>
-  <section>
-    <h2>Saturday, January 16, 2027</h2>
-    <p>London time · Closed 12:00–13:00</p>
+  <section id="calendar">
     <fieldset>
-      <legend>Choose a start time</legend>
-      <div id="times">
+      <legend>January 2027 <small>London time</small></legend>
+      <div id="days" class="choices">
+        <label><input type="radio" name="day" value="16" checked><span>Sat 16</span></label>
+        <label><input type="radio" name="day" value="17"><span>Sun 17</span></label>
+        <label><input type="radio" name="day" value="18"><span>Mon 18</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Start time <small>Lunch 12:00–13:00</small></legend>
+      <div id="times" class="choices">
         <label><input type="radio" name="slot" value="10"><span>10:00</span></label>
-        <label><input type="radio" name="slot" value="11" disabled><span>11:00</span></label>
-        <label><input type="radio" name="slot" value="12" disabled><span>12:00</span></label>
+        <label><input type="radio" name="slot" value="11"><span>11:00</span></label>
+        <label><input type="radio" name="slot" value="12"><span>12:00</span></label>
         <label><input type="radio" name="slot" value="13" checked><span>13:00</span></label>
         <label><input type="radio" name="slot" value="14"><span>14:00</span></label>
         <label><input type="radio" name="slot" value="15"><span>15:00</span></label>
       </div>
     </fieldset>
-    <output aria-live="polite">Your session is 13:00–13:50.</output>
-    <small>Preview only. Your selection stays on this page.</small>
+    <output aria-live="polite"></output>
+    <button id="confirm">Confirm demo booking</button>
+    <button id="next" hidden></button>
+    <button id="again" hidden>Reset demo</button>
+    <small class="note">Preview only. Nothing is sent or charged.</small>
+  </section>
+  <section id="receipt" hidden>
+    <h2 tabindex="-1">Demo booking confirmed</h2>
+    <b id="detail"></b>
+    <p id="visit"></p>
+    <aside>
+      <b>Telegram preview for staff</b>
+      <div id="alert"></div>
+      <div id="reset"></div>
+    </aside>
+    <button id="back">Check remaining times</button>
+    <small class="note">This booking stays in this tab until you reload.</small>
   </section>
 </main>
 <script>
-  const slots = document.querySelector('#times');
-  function preview() {
-    const hour = slots.querySelector(':checked').value;
-    document.querySelector('output').textContent = 'Your session is ' + hour + ':00–' + hour + ':50.';
+  const $ = selector => document.querySelector(selector);
+  const services = {
+    solo: {name: 'One person', minutes: 50, cleanup: 10, price: 85},
+    duo: {name: 'Two people', minutes: 100, cleanup: 20, price: 145}
+  };
+  const days = {16: 'Sat', 17: 'Sun', 18: 'Mon'};
+  const busy = {
+    16: [[660, 720]],
+    17: [[660, 720], [840, 900]],
+    18: [[600, 660]]
+  };
+  const starts = [...document.querySelectorAll('#times input')];
+  const clock = minutes => Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2, '0');
+  const service = () => services[$('#services :checked').value];
+  const date = () => Number($('#days :checked').value);
+  const startTime = input => Number(input.value) * 60;
+
+  function available(day, start, session) {
+    const end = start + session.minutes + session.cleanup;
+    const blocks = [...busy[day], [720, 780]];
+    return start >= 600 && end <= 960 && blocks.every(([a, b]) => end <= a || start >= b);
   }
-  slots.addEventListener('change', preview);
-  preview();
+
+  function selection() {
+    const day = date(), session = service(), slot = $('#times :checked');
+    if (!slot || !available(day, startTime(slot), session)) return null;
+    const start = startTime(slot), finish = start + session.minutes;
+    const summary = days[day] + ' ' + day + ' Jan · ' + clock(start) + '–' + clock(finish);
+    return {day, session, start, finish, summary};
+  }
+
+  function nextOpening() {
+    for (const day of Object.keys(days).map(Number)) {
+      if (day <= date()) continue;
+      const slot = starts.find(input => available(day, startTime(input), service()));
+      if (slot) return {day, slot};
+    }
+  }
+
+  function refresh() {
+    for (const input of starts) {
+      input.disabled = !available(date(), startTime(input), service());
+      if (input.disabled) input.checked = false;
+    }
+    const choice = selection(), full = starts.every(input => input.disabled);
+    const next = full && nextOpening();
+    $('#confirm').disabled = !choice;
+    const soldOut = full && !next && !Object.keys(days).some(day =>
+      starts.some(slot => available(day, startTime(slot), services.solo)));
+    $('#confirm').hidden = !!next || soldOut;
+    $('#again').hidden = !soldOut;
+    $('#next').hidden = !next;
+    if (next) {
+      $('#next').textContent = 'Try ' + days[next.day] + ' ' + next.day + ' Jan at ' + clock(startTime(next.slot));
+    }
+    $('output').textContent = choice ? choice.summary + ' · $' + choice.session.price
+      : soldOut ? 'Every demo time is booked.'
+      : full ? 'No ' + service().minutes + '-minute slot fits on ' + days[date()] + ' ' + date() + ' Jan.'
+      : 'Choose an available start time.';
+  }
+
+  $('#again').onclick = () => location.reload();
+  $('#calendar').addEventListener('change', refresh);
+  $('#service').addEventListener('change', refresh);
+  $('#next').onclick = () => {
+    const next = nextOpening();
+    if (!next) return;
+    $('#days input[value="' + next.day + '"]').checked = next.slot.checked = true;
+    refresh();
+    next.slot.focus();
+  };
+  $('#confirm').onclick = () => {
+    const choice = selection();
+    if (!choice) return refresh();
+    const {day, session, start, finish, summary} = choice;
+    const release = finish + session.cleanup;
+    busy[day].push([start, release]);
+    $('#detail').textContent = summary + ' · London time';
+    $('#visit').textContent = session.name + ' · ' + session.minutes + ' minutes · $' + session.price;
+    $('#alert').textContent = 'New portrait session · ' + session.name + ' · ' + summary;
+    $('#reset').textContent = 'Cleanup ' + clock(finish) + '–' + clock(release);
+    $('#calendar').hidden = $('#service').hidden = true;
+    $('#receipt').hidden = false;
+    $('#receipt h2').focus();
+  };
+  $('#back').onclick = () => {
+    $('#receipt').hidden = true;
+    $('#calendar').hidden = $('#service').hidden = false;
+    refresh();
+    $('#days :checked').focus();
+  };
+  refresh();
+  $('main').hidden = false;
 </script>
 </html>

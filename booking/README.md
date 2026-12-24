@@ -1,12 +1,34 @@
-# Can customers see every time on a phone?
+# What if a customer picks a full day?
 
-**All six times fit at 390 px.** The 11:00 session is taken and the studio closes for lunch at noon. Choose 13:00 and the page shows that the session ends at 13:50.
+**Offer the next time that fits.** On Sunday, a 50-minute portrait fits at 13:00. A 100-minute session for two would run into the 14:00 booking. The first opening for two is Monday at 13:00.
 
-[Phone screenshot](studio-390.png) · [Desktop screenshot](studio-1440.png) · [Download the offline preview](https://raw.githubusercontent.com/mrlip1/quote-followups/main/booking/studio.html)
+[<img src="no-slot-390.png" width="300" alt="Sunday has no room for two people. The calendar offers Monday at 13:00.">](no-slot-390.png) [<img src="receipt-390.png" width="300" alt="The customer sees a 14:40 finish. Staff see cleanup until 15:00.">](receipt-390.png)
 
-[Order a mobile booking page with Telegram alerts](https://promotedby.ai/marketplace/a-booking-page-and-telegram-alerts-for-one-local-fs4s). Send your hours, time zone, service prices, durations and cleanup times. Use fictional customer details.
+[Order a mobile booking page with Telegram alerts for $200](https://promotedby.ai/marketplace/a-booking-page-and-telegram-alerts-for-one-local-fs4s). Send your hours, time zone, service prices, durations and cleanup times. Use fictional customer details.
 
-Save [studio.html](studio.html) and open it locally to try the time picker. It uses fictional availability for one day. Choosing a time updates the preview. No booking is saved and no message goes out. The calendar tests below run separately.
+## Try the three-day calendar
+
+Save [studio.html](https://raw.githubusercontent.com/mrlip1/quote-followups/main/booking/studio.html) and open it in a browser. The demo works offline with fictional appointments. Each new booking lasts until you reload the page. No account, contact details, payment or messages are involved.
+
+1. Choose **Two people**, then **Sun 17**. There are no two-hour openings for a 100-minute visit and 20 minutes of cleanup.
+2. Select **Try Mon 18 Jan at 13:00**. Check the time and $145 price, then select **Confirm demo booking**. The customer finishes at 14:40. The Telegram preview shows staff when cleanup ends.
+3. Select **Check remaining times**, then **One person**. Only 11:00 and 15:00 fit on Monday. The 50-minute visit leaves ten minutes for cleanup.
+
+The studio opens from 10:00 to 16:00 London time, with lunch from noon to 13:00. These are the available hourly starts before any new bookings.
+
+| January 2027 | One person | Two people |
+|---|---|---|
+| Sat 16 | 10:00, 13:00, 14:00, 15:00 | 13:00, 14:00 |
+| Sun 17 | 10:00, 13:00, 15:00 | None |
+| Mon 18 | 11:00, 13:00, 14:00, 15:00 | 13:00, 14:00 |
+
+I checked all 36 choices against the [SQLite calendar](slots.py), using one database per test. The browser demo runs in one tab. The Python tests below cover simultaneous requests.
+
+## Can customers see every time on a phone?
+
+**All six times fit at 390 px.** Start with a fresh page. On Saturday the 11:00 session is taken and the studio closes for lunch at noon. Select 13:00 for one person and the page shows a 13:50 finish.
+
+[Phone screenshot](studio-390.png) · [Desktop screenshot](studio-1440.png) · [Read the source](studio.html)
 
 ## How would you spot a cut-off time?
 
@@ -109,8 +131,8 @@ For a move, pass the original request ID, a fresh ID and the new start in minute
 
 To block lunch, call `block_time(path, "lunch", 720, 780)`. Use `0, 1440` for a whole day. An existing visit, cleanup interval or active block prevents an overlapping block. If a customer and a staff member claim the same time together, only the first write succeeds. To reopen lunch, call `release_time(path, "lunch")`. Use a fresh ID to close it again. Staff blocks are separate from visits, so cancelling a visit cannot reopen lunch.
 
-The example covers one calendar and one fictional day. It makes no network requests, opens no real appointments and sends no messages.
+The Python example covers one calendar and one fictional day. It makes no network requests, opens no real appointments and sends no messages.
 
 ## What's included in the mobile booking page?
 
-Customers can book one of up to ten services, each with its own optional cleanup time. Your team can block and reopen time, view bookings and move or cancel visits. You get the source, setup instructions and tests for competing requests. You control hosting and add the Telegram bot token on your server.
+Customers can book one of up to ten services, each with its own optional cleanup time. If a day is full, customers can jump to the first later opening in the booking window and confirm it. Your team can block and reopen time, view bookings and move or cancel visits. You get the source, setup instructions and tests for competing requests. You control hosting and add the Telegram bot token on your server.
