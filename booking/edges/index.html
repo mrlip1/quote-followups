@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'">
+<title>Where did 15:00 go? · Nazaezd Lab</title>
+<style>
+  * {box-sizing:border-box}
+  body {margin:0; color:#fff9e9; background:#102c2b; font:18px/1.42 system-ui,sans-serif}
+  main {margin:auto; width:min(1218px, 94%)}
+  header,footer {display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap}
+  header {padding:35px 0 18px; border-bottom:1px solid #56716c; font-weight:650}
+  strong::before {content:"✳"; margin-right:10px; color:#ffbd6a}
+  h1 {margin:28px 0 0; font:400 clamp(42px,6.2vw,78px)/1 Georgia,serif; letter-spacing:-.04em}
+  p {margin:12px 0 36px; color:#c5ded6; font-size:clamp(18px,2vw,24px)}
+  .comparison {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px}
+  figure {min-width:0; margin:0}
+  h2 {margin:0 0 12px; font-weight:550; font-size:clamp(18px,2vw,25px)}
+  b {font:600 .8em ui-monospace,monospace; color:#ffbd6a; margin-right:10px}
+  figure:last-child b {color:#9ae5ca}
+  .detail {display:block; position:relative; width:100%; aspect-ratio:390/178;
+           overflow:hidden; border-radius:8px; background:#f6f4ed}
+  .detail img {position:absolute; left:0; bottom:0; width:100%; transform:translateY(24.8%)}
+  figure:first-child img {width:110.769%}
+  a {color:inherit; text-underline-offset:4px}
+  a:focus-visible {outline:3px solid #ffbd6a; outline-offset:4px}
+  figcaption {margin-top:12px; font-size:17px; color:#d2e2dc}
+  figcaption a {display:inline-block; color:#fff9e9; padding-block:10px}
+  footer {color:#afcdc4; font-size:16px; border-top:1px solid #56716c; padding:20px 0 34px; margin-top:19px}
+  @media(max-width:900px) {
+    main {width:min(430px,90%)}
+    .comparison {display:block}
+    header,footer {gap:4px; font-size:15px}
+    header {padding-top:22px}
+    figure {margin-bottom:24px}
+    h2 {font-size:22px}
+    p {margin-bottom:28px}
+  }
+</style>
+<main>
+  <header><strong>Nazaezd Lab</strong><span>Playwright &nbsp; / &nbsp; Booking page QA</span></header>
+  <h1>Where did 15:00 go?</h1>
+  <p>Checking page width alone misses a 62 px cut in the selected button.</p>
+  <div class="comparison">
+    <figure>
+      <h2><b>01</b>Grid too wide</h2>
+      <a class="detail" href="wide/390x844.png"><img src="wide/390x844.png" alt="Full screenshot of the wide grid. Scroll right to read 15:00."></a>
+      <figcaption>42 px beyond the viewport<br><a href="wide/report.json">Read the measurements</a></figcaption>
+    </figure>
+    <figure>
+      <h2><b>02</b>Overflow hidden</h2>
+      <a class="detail" href="hidden/390x844.png"><img src="hidden/390x844.png" alt="Full screenshot with the ends of 12:00 and 15:00 cut off."></a>
+      <figcaption>0 px extra width · 62 px clipped<br><a href="hidden/report.json">Read the measurements</a></figcaption>
+    </figure>
+    <figure>
+      <h2><b>03</b>Grid fits</h2>
+      <a class="detail" href="after/390x844.png"><img src="after/390x844.png" alt="Full screenshot with all six times visible."></a>
+      <figcaption>0 px extra width · 0 px clipped<br><a href="after/report.json">Read the measurements</a></figcaption>
+    </figure>
+  </div>
+  <footer><span>Fictional example · Chromium 160 · 390 × 844</span><span>All three layouts fit at 1440 × 900.</span></footer>
+</main>
+</html>

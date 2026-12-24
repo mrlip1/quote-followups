@@ -56,6 +56,8 @@ grid.style.removeProperty("min-width");
 console.table([measure()]);
 ```
 
+[See how a 390 px page can hide 62 px of two buttons](edges/). Compare the same calendar before and after removing the minimum width, with six screenshots and three Playwright reports.
+
 Tested in Chromium 159 on Linux. I also checked that the six labels fit at widths of 320, 360, 480, 760, 761 and 1024 px. A page width check alone can miss clipped text inside a button.
 
 ## Can I block lunch without moving a customer?
