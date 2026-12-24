@@ -1,0 +1,224 @@
+{
+  "keys": [
+    "shop",
+    "sku"
+  ],
+  "fields": [
+    "price",
+    "stock"
+  ],
+  "numeric": [
+    "price",
+    "stock"
+  ],
+  "records": {
+    "before": 6,
+    "after": 8
+  },
+  "counts": {
+    "changed": 2,
+    "after_only": 1,
+    "before_only": 1,
+    "review": 2,
+    "same": 2
+  },
+  "groups": [
+    {
+      "key": {
+        "shop": "North",
+        "sku": "MUG-12"
+      },
+      "before": [
+        {
+          "record": 1,
+          "values": {
+            "price": "14.00",
+            "stock": "3"
+          }
+        }
+      ],
+      "after": [
+        {
+          "record": 4,
+          "values": {
+            "price": "14.00",
+            "stock": "0"
+          }
+        }
+      ],
+      "status": "changed",
+      "changed_fields": [
+        "stock"
+      ]
+    },
+    {
+      "key": {
+        "shop": "North",
+        "sku": "PLATE-06"
+      },
+      "before": [
+        {
+          "record": 2,
+          "values": {
+            "price": "8.50",
+            "stock": "24"
+          }
+        }
+      ],
+      "after": [
+        {
+          "record": 5,
+          "values": {
+            "price": "9.25",
+            "stock": "24"
+          }
+        }
+      ],
+      "status": "changed",
+      "changed_fields": [
+        "price"
+      ]
+    },
+    {
+      "key": {
+        "shop": "South",
+        "sku": "MUG-12"
+      },
+      "before": [
+        {
+          "record": 3,
+          "values": {
+            "price": "14.0",
+            "stock": "9"
+          }
+        }
+      ],
+      "after": [
+        {
+          "record": 2,
+          "values": {
+            "price": "14.00",
+            "stock": "9"
+          }
+        }
+      ],
+      "status": "same",
+      "changed_fields": []
+    },
+    {
+      "key": {
+        "shop": "South",
+        "sku": "BOWL-04"
+      },
+      "before": [
+        {
+          "record": 4,
+          "values": {
+            "price": "20",
+            "stock": "4"
+          }
+        }
+      ],
+      "after": [
+        {
+          "record": 3,
+          "values": {
+            "price": "20",
+            "stock": "4"
+          }
+        },
+        {
+          "record": 6,
+          "values": {
+            "price": "20",
+            "stock": "6"
+          }
+        }
+      ],
+      "status": "review",
+      "issues": [
+        "Repeated key in the second file"
+      ]
+    },
+    {
+      "key": {
+        "shop": "North",
+        "sku": "0042"
+      },
+      "before": [
+        {
+          "record": 5,
+          "values": {
+            "price": "7.00",
+            "stock": "5"
+          }
+        }
+      ],
+      "after": [
+        {
+          "record": 1,
+          "values": {
+            "price": "7",
+            "stock": "5"
+          }
+        }
+      ],
+      "status": "same",
+      "changed_fields": []
+    },
+    {
+      "key": {
+        "shop": "North",
+        "sku": "42"
+      },
+      "before": [
+        {
+          "record": 6,
+          "values": {
+            "price": "5",
+            "stock": "6"
+          }
+        }
+      ],
+      "after": [],
+      "status": "before_only"
+    },
+    {
+      "key": {
+        "shop": "South",
+        "sku": "CUP-02"
+      },
+      "before": [],
+      "after": [
+        {
+          "record": 7,
+          "values": {
+            "price": "10.00",
+            "stock": "4"
+          }
+        }
+      ],
+      "status": "after_only"
+    },
+    {
+      "key": {
+        "shop": "North",
+        "sku": ""
+      },
+      "before": [],
+      "after": [
+        {
+          "record": 8,
+          "values": {
+            "price": "8.50",
+            "stock": "2"
+          }
+        }
+      ],
+      "status": "review",
+      "issues": [
+        "Blank key field [sku]"
+      ]
+    }
+  ]
+}

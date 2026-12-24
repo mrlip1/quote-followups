@@ -1,0 +1,88 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>CSV comparison</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f4ed;color:#153832;font:16px/1.45 system-ui,sans-serif;
+overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main{max-width:1000px;margin:auto;padding:clamp(16px,4vw,45px)}
+header,section{border-top:2px solid #153832}
+header{border-width:6px;padding-top:14px}
+.tag,.label,.ref{font:600 13px/1.5 ui-monospace,monospace;letter-spacing:.035em}
+.tag,.ref,.note,.label{color:#49655c}
+.tag,.head,.change,.stats{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+h1{font:700 clamp(2rem,5vw,3.2rem)/1.1 system-ui,sans-serif;letter-spacing:-.045em;margin:22px 0 10px}
+h2{font-size:1.3rem;letter-spacing:-.02em;margin:16px 0 10px}
+p{margin:5px 0}
+.stats{gap:1px;background:#cbd5ca;border:1px solid #cbd5ca;margin:22px 0 12px}
+.stats div{flex:1;padding:12px 16px;background:#fffef8;font-size:14px}
+strong{display:block;font-size:30px;line-height:1.18}
+.stats .changed{background:#154e44;color:white}
+.stats .review{background:#ffe3b4;color:#79330a}
+section{margin:30px 0}
+article{padding:14px 0;border-top:1px solid #becdc3;break-inside:avoid}
+.head{align-items:baseline;margin-bottom:6px}
+.key{font-size:18px;letter-spacing:-.015em}
+.change{display:grid;align-items:baseline;grid-template-columns:1fr 1fr 22px 1fr;gap:12px;
+background:#fffef8;margin:3px 0;padding:10px 14px}
+code,bdi{white-space:pre-wrap;font:inherit;unicode-bidi:isolate}
+bdi{font-weight:650}
+.old{text-align:right}.new{color:#086044}.arrow{text-align:center}
+.arrow{color:#678178}
+.issue{color:#953e00;font-weight:650}
+.single{background:#fffef8;margin:4px 0;padding:10px 14px}
+.note,.single{font-size:14px}
+small{font:inherit;color:#587066}
+@media(max-width:620px){
+ .tag{font-size:11px}.stats{display:grid;grid-template-columns:repeat(3,1fr)}
+ .stats div{padding:10px 7px;font-size:12px}.stats .same{grid-column:span 2}
+ strong{font-size:23px}.head{display:block}.change{grid-template-columns:1fr 16px 1fr;gap:3px 8px}
+ .change .label{grid-column:1/-1}.ref{display:block;margin-top:4px;font-size:12px}
+}
+@media print{body{background:white}h2{break-after:avoid}.stats div{border:1px solid}}
+</style><main><header>
+<div class="tag"><span>NAZAEZD LAB &nbsp; / &nbsp; CSV</span><span>6 BEFORE &nbsp; → &nbsp; 8 AFTER</span></div>
+<h1>What changed between exports?</h1>
+<p>Matched by <bdi>shop</bdi> + <bdi>sku</bdi>.</p>
+<p>Checked <bdi>price</bdi> (numeric), <bdi>stock</bdi> (numeric).</p></header>
+<div class="stats">
+<div class="changed"><strong>2</strong>Changed</div>
+<div class="after_only"><strong>1</strong>Only after</div>
+<div class="before_only"><strong>1</strong>Only before</div>
+<div class="review"><strong>2</strong>Review</div>
+<div class="same"><strong>2</strong>Unchanged</div>
+</div><p class="note">Counts by key. Each incomplete key counts separately. Record 1 follows the header.</p>
+<section><h2>Changed fields</h2>
+<article><div class="head"><div class="key"><bdi>North</bdi> &nbsp; / &nbsp; <bdi>MUG-12</bdi></div><span class="ref">Before #1 &nbsp; · &nbsp; After #4</span></div>
+<div class="change"><span class="label"><bdi>stock</bdi></span><span class="old"><bdi>3</bdi></span><span class="arrow">→</span><span class="new"><bdi>0</bdi></span></div>
+</article>
+<article><div class="head"><div class="key"><bdi>North</bdi> &nbsp; / &nbsp; <bdi>PLATE-06</bdi></div><span class="ref">Before #2 &nbsp; · &nbsp; After #5</span></div>
+<div class="change"><span class="label"><bdi>price</bdi></span><span class="old"><bdi>8.50</bdi></span><span class="arrow">→</span><span class="new"><bdi>9.25</bdi></span></div>
+</article>
+</section>
+<section><h2>Check these records before import</h2>
+<article><div class="head"><div class="key"><bdi>South</bdi> &nbsp; / &nbsp; <bdi>BOWL-04</bdi></div><span class="ref">Before #4 &nbsp; · &nbsp; After #3, #6</span></div>
+<p class="issue">Repeated key in the second file</p>
+<div class="single">Before #4 &nbsp; <small><bdi>price</bdi></small> <bdi>20</bdi> &nbsp; · &nbsp; <small><bdi>stock</bdi></small> <bdi>4</bdi></div>
+<div class="single">After #3 &nbsp; <small><bdi>price</bdi></small> <bdi>20</bdi> &nbsp; · &nbsp; <small><bdi>stock</bdi></small> <bdi>4</bdi></div>
+<div class="single">After #6 &nbsp; <small><bdi>price</bdi></small> <bdi>20</bdi> &nbsp; · &nbsp; <small><bdi>stock</bdi></small> <bdi>6</bdi></div>
+</article>
+<article><div class="head"><div class="key"><bdi>North</bdi> &nbsp; / &nbsp; <bdi>&quot;&quot;</bdi></div><span class="ref">After #8</span></div>
+<p class="issue">Blank key field [sku]</p>
+<div class="single">After #8 &nbsp; <small><bdi>price</bdi></small> <bdi>8.50</bdi> &nbsp; · &nbsp; <small><bdi>stock</bdi></small> <bdi>2</bdi></div>
+</article>
+</section>
+<section><h2>Only in the second file</h2>
+<p class="note">Check for a changed ID or incomplete export before adding or removing anything.</p>
+<article><div class="head"><div class="key"><bdi>South</bdi> &nbsp; / &nbsp; <bdi>CUP-02</bdi></div><span class="ref">After #7</span></div>
+<div class="single">After #7 &nbsp; <small><bdi>price</bdi></small> <bdi>10.00</bdi> &nbsp; · &nbsp; <small><bdi>stock</bdi></small> <bdi>4</bdi></div>
+</article>
+</section>
+<section><h2>Only in the first file</h2>
+<p class="note">Check for a changed ID or incomplete export before adding or removing anything.</p>
+<article><div class="head"><div class="key"><bdi>North</bdi> &nbsp; / &nbsp; <bdi>42</bdi></div><span class="ref">Before #6</span></div>
+<div class="single">Before #6 &nbsp; <small><bdi>price</bdi></small> <bdi>5</bdi> &nbsp; · &nbsp; <small><bdi>stock</bdi></small> <bdi>6</bdi></div>
+</article>
+</section>
+<p class="note">Open report.json alongside this file for all selected values, including unchanged records.</p></main></html>
