@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfoNotFoundError
 from demo import (
     bookings,
     business_hours,
+    contact_gap,
     decisions,
     expiry,
     holidays,
@@ -55,6 +56,84 @@ class FollowUpTests(unittest.TestCase):
         folder = TemporaryDirectory(dir=Path(__file__).resolve().parent)
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "test.db"
+
+    def test_contact_gap_sample_with_reply_and_restart(self):
+        with redirect_stdout(StringIO()) as output:
+            contact_gap(self.path)
+        self.assertEqual(
+            output.getvalue(), Path(__file__).with_name("contact-gap.csv").read_text()
+        )
+        rows = list(csv.DictReader(StringIO(output.getvalue())))
+        self.assertEqual(
+            [r["new_preview"] for r in rows], ["Q-901", "", "", "", "Q-903"]
+        )
+        self.assertEqual(rows[2]["Q-902"], "cancelled")
+        with Ledger(self.path) as s:
+            self.assertEqual(s.preview_due("A", at=later(48)), [])
+            self.assertEqual(
+                s.counts("A"), {"cancelled": 2, "previewed": 2, "pending": 2}
+            )
+
+    def test_contact_gap_is_scoped_and_uses_actual_preview_time(self):
+        with Ledger(self.path) as s:
+            s.set_contact_gap("A", 4)
+            issue(s)
+            issue(s, event="e2", quote="q2", at=later(1))
+            issue(s, event="e3", quote="q3", customer="p2")
+            issue(s, org="B")
+            issue(s, org="B", event="e2", quote="q2")
+            # Both quotes were due long ago. Pick the oldest for each customer.
+            self.assertEqual(s.preview_due("A", at=later(30)), [("q1", 1), ("q3", 1)])
+            self.assertEqual(s.preview_due("B", at=later(30)), [("q1", 1), ("q2", 1)])
+            s.record("A", "reply", "replied", "p1", "q1", at=later(31))
+        with Ledger(self.path) as s:
+            self.assertEqual(
+                s.preview_due("A", at=later(34) - timedelta(seconds=1)), []
+            )
+            self.assertEqual(s.preview_due("A", at=later(34)), [("q2", 1)])
+
+    def test_gap_keeps_original_age_limit_and_expiry(self):
+        with Ledger(self.path) as s:
+            s.set_contact_gap("A", 24)
+            issue(s, event="e2", quote="q2")
+            issue(s)
+            issue(s, event="e3", quote="q3", at=later(1), expires_at=later(48))
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q1", 1)])
+            self.assertEqual(s.preview_due("A", at=later(48)), [])
+            self.assertEqual(
+                s.counts("A"),
+                {"previewed": 1, "expired": 1, "cancelled": 2, "pending": 2},
+            )
+
+    def test_contact_gap_survives_invalid_changes_and_can_be_disabled(self):
+        with Ledger(self.path) as s:
+            issue(s)
+            issue(s, event="e2", quote="q2", at=later(1))
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q1", 1)])
+            s.set_contact_gap("A", 1)
+            s.set_contact_gap("A", 8)
+            for bad in (False, True, 1.5, "4", -1, 0, 25):
+                with self.assertRaises(ValueError):
+                    s.set_contact_gap("A", bad)
+            self.assertEqual(s.preview_due("A", at=later(25)), [])
+            s.set_contact_gap("A", None)
+            self.assertEqual(s.preview_due("A", at=later(25)), [("q2", 1)])
+
+    def test_contact_gap_serializes_simultaneous_pickups(self):
+        with Ledger(self.path) as s:
+            s.set_contact_gap("A", 12)
+            issue(s)
+            issue(s, event="e2", quote="q2")
+
+        def check(_):
+            with Ledger(self.path) as s:
+                return s.preview_due("A", at=later(24))
+
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            results = list(workers.map(check, range(4)))
+        self.assertCountEqual(results, [[("q1", 1)], [], [], []])
+        with Ledger(self.path) as s:
+            self.assertEqual(s.preview_due("A", at=later(36)), [("q2", 1)])
 
     def test_holiday_demo_keeps_only_one_monday_preview(self):
         with redirect_stdout(StringIO()) as output:

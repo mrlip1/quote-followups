@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS closed_dates (
     local_day TEXT NOT NULL,
     PRIMARY KEY (org, local_day)
 );
+CREATE TABLE IF NOT EXISTS contact_gaps (
+    org TEXT PRIMARY KEY, hours INTEGER NOT NULL CHECK (hours BETWEEN 1 AND 24)
+);
 CREATE TABLE IF NOT EXISTS quotes (
     org TEXT, quote TEXT, customer TEXT NOT NULL, state TEXT NOT NULL
         CHECK (state IN ('open', 'replied', 'booked', 'opted_out', 'no_consent')),
@@ -63,6 +66,8 @@ CREATE TABLE IF NOT EXISTS reminders (
     FOREIGN KEY (org, quote) REFERENCES quotes(org, quote)
 );
 CREATE INDEX IF NOT EXISTS upcoming ON reminders(org, due) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS recent_previews ON reminders(org, decided_at)
+    WHERE status = 'previewed';
 CREATE INDEX IF NOT EXISTS stops ON events(org, quote) WHERE kind != 'issued';
 CREATE INDEX IF NOT EXISTS issues ON events(org, quote) WHERE kind = 'issued';
 """
@@ -177,6 +182,21 @@ class Ledger:
             self.db.executemany(
                 "INSERT INTO closed_dates VALUES (?, ?)", ((org, day) for day in days)
             )
+
+    def set_contact_gap(self, org, hours):
+        """Keep previews for one customer this many elapsed hours apart. None disables it."""
+        check_id(org, "organization")
+        if hours is not None and (type(hours) is not int or not 1 <= hours <= 24):
+            raise ValueError("Use 1 to 24 whole hours or None")
+        with self._write() as sql:
+            if hours is None:
+                sql("DELETE FROM contact_gaps WHERE org=?", (org,))
+            else:
+                sql(
+                    """INSERT INTO contact_gaps VALUES (?, ?)
+                       ON CONFLICT(org) DO UPDATE SET hours=excluded.hours""",
+                    (org, hours),
+                )
 
     @staticmethod
     def _due_times(sql, org, now):
@@ -413,7 +433,7 @@ class Ledger:
                 (now, org, org, now),
             )
             rows = sql(
-                """SELECT r.quote, r.step, r.due FROM reminders r
+                """SELECT r.quote, r.step, r.due, q.customer FROM reminders r
                           JOIN quotes q USING (org, quote)
                           WHERE r.org=? AND r.status='pending' AND r.due<=?
                             AND NOT EXISTS (SELECT 1 FROM pauses p
@@ -424,12 +444,25 @@ class Ledger:
                           ORDER BY r.due, r.quote""",
                 (org, now),
             ).fetchall()
+            # Include earlier previews even if that quote is now closed. The same
+            # write transaction covers the history lookup and the current batch.
+            gap = sql("SELECT hours FROM contact_gaps WHERE org=?", (org,)).fetchone()
+            waiting = set()
+            if gap and rows and open_now:
+                waiting = {
+                    customer
+                    for (customer,) in sql(
+                        """SELECT q.customer FROM reminders r JOIN quotes q USING (org, quote)
+                           WHERE r.org=? AND r.status='previewed' AND r.decided_at>?""",
+                        (org, now - gap[0] * 3600),
+                    )
+                }
             # Both steps can now fall within a day. Only preview the latest due step.
-            latest = {quote: step for quote, step, due in rows}
-            for quote, step, due in rows:
+            latest = {quote: step for quote, step, _, _ in rows}
+            for quote, step, due, customer in rows:
                 stale = now >= due + DAY or step != latest[quote]
                 status = "expired" if stale else "previewed"
-                if not open_now and status == "previewed":
+                if status == "previewed" and (not open_now or customer in waiting):
                     continue  # Keep the original due time so the age limit still applies.
                 sql(
                     """UPDATE reminders SET status=?, decided_at=?
@@ -438,6 +471,8 @@ class Ledger:
                 )
                 if status == "previewed":
                     previews.append((quote, step))
+                    if gap:
+                        waiting.add(customer)
         return previews
 
     def report_rows(self, org, *, at=None):

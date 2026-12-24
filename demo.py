@@ -14,6 +14,47 @@ from followup import Ledger
 START = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
 
 
+def contact_gap(path):
+    """Three estimates for one job. The customer replies about one while waiting."""
+    quotes = ("Q-901", "Q-902", "Q-903")
+    with Ledger(path) as store:
+        store.set_contact_gap("A", 24)
+        for hour, quote in enumerate(quotes):
+            store.record(
+                "A",
+                quote,
+                "issued",
+                "C9",
+                quote,
+                at=START + timedelta(hours=hour),
+                consent=True,
+            )
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(("check_utc", "customer", "new_preview", *quotes))
+    first = START + timedelta(days=1)
+    reply_at = first + timedelta(hours=4)
+    ready = first + timedelta(days=1)
+    for at in (
+        first,
+        first + timedelta(hours=2),
+        reply_at,
+        ready - timedelta(minutes=1),
+        ready,
+    ):
+        with Ledger(path) as store:
+            if at == reply_at:
+                store.record("A", "reply", "replied", "C9", "Q-902", at=at)
+            previews = store.preview_due("A", at=at)
+            writer.writerow(
+                (
+                    at.strftime("%Y-%m-%dT%H:%MZ"),
+                    "C9",
+                    " ".join(quote for quote, _ in previews),
+                    *(row[3] for row in store.report_rows("A", at=at)),
+                )
+            )
+
+
 def business_hours(path):
     """Two Friday quotes, one weekend reply and a change of UTC offset."""
     ny = ZoneInfo("America/New_York")
@@ -438,6 +479,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument(
+        "--contact-gap",
+        action="store_true",
+        help="space previews for three quotes to one customer 24 hours apart",
+    )
+    modes.add_argument(
         "--play", action="store_true", help="show four timed terminal scenes"
     )
     modes.add_argument(
@@ -484,6 +530,8 @@ def main():
     with TemporaryDirectory(
         prefix="quotes-", dir=Path(__file__).resolve().parent
     ) as folder:
+        if args.contact_gap:
+            return contact_gap(Path(folder) / "demo.db")
         if args.business_hours:
             return business_hours(Path(folder) / "demo.db")
         if args.holidays:

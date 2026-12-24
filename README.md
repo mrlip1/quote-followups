@@ -1,5 +1,21 @@
 # Quote follow-ups
 
+## Three quotes for one customer. How many reminders today?
+
+**Just one** with a 24-hour gap. The office sent three estimates to the same customer an hour apart. Each first reminder is due 24 hours after its estimate. Here’s what the team sees when it checks the queue.
+
+| Time in UTC | New preview | What happened |
+|---|---|---|
+| Dec 2, 09:00 | Q-901 | The first reminder starts the 24-hour wait. |
+| Dec 2, 11:00 | None | Q-902 and Q-903 are both due. Both wait. |
+| Dec 2, 13:00 | None | The customer replies about Q-902. Its two reminders stop. |
+| Dec 3, 08:59 | None | Q-903 has one minute left to wait. |
+| Dec 3, 09:00 | Q-903 | The full 24 hours have passed. |
+
+[Check the five rows](contact-gap.csv) or run `python3 -B demo.py --contact-gap`. Each quote column tracks the first reminder. The demo reopens the database at each check. It uses fictional quotes and sends no messages.
+
+[Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional CRM events, weekday hours, your time zone, closed dates and two delays. Choose elapsed or business hours. Specify a minimum gap per customer if you want one.
+
 ## Which reminder survives the holiday break?
 
 **One of three.** A New York office sent three quotes at 3:30 pm on Wednesday, December 23. It closes at 5 pm and takes Thursday and Friday off. After 90 minutes on Wednesday, the clock for an eight-hour follow-up starts again at 9 am on Monday.
@@ -11,8 +27,6 @@
 | Q-803 | The price expires at 3:30 pm. Both reminders fall outside the offer. |
 
 [Check the nine rows](holidays.csv) or run `python3 -B demo.py --holidays`. The next reminder for Q-801 is due Wednesday, December 30 at 3:30 pm. These fictional quotes produce local previews only.
-
-[Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional CRM events, weekday hours, your time zone, closed dates and two delays. Choose elapsed hours or business hours.
 
 ## When are eight business hours up?
 
@@ -160,6 +174,7 @@ The second command presents four timed scenes in about 21 seconds. Use a termina
 ## Rules used in this example
 
 - A quote needs a stable customer ID, a quote ID and explicit permission. The default reminders fall 24 and 72 elapsed hours after receipt. The queue skips a reminder that is at least 24 hours late. If both reminders are due at pickup, only the later one can produce a preview.
+- To space previews for the same customer across all quotes in office A, call `store.set_contact_gap("A", 24)`. Choose 1 to 24 whole elapsed hours or pass `None` to restore the default of no gap. The clock starts at the last actual preview, even if that quote later closed. The earliest eligible reminder goes first, with ties broken by quote ID. Waiting leaves due times and expiry unchanged. If two reminders are due at the same time and the gap is 24 hours, the second one becomes too old to preview.
 - By default the queue runs around the clock. Call `store.set_weekday_hours("A", "America/New_York", 9, 17)` once to limit office A to Monday through Friday from 09:00 up to, but excluding, 17:00. Use one interval in whole hours per office. The setting survives a restart.
 - To count only time inside that window, call `store.set_weekday_hours("A", "America/New_York", 9, 17, business_delays=(8, 24))`. Both delays start at receipt. Choose two increasing whole hours between 1 and 8,760. A reminder that reaches its delay exactly at closing falls due at the next opening. Omit `business_delays` to restore elapsed hours. Changes apply to new quotes. Existing due times stay fixed, and pickup follows the current office hours.
 - After setting hours, call `store.set_closed_dates("A", ["2026-12-24", "2026-12-25"])` before issuing quotes. Use full dates in the office time zone. Each call replaces that office’s saved list. Pass `[]` to clear it. New business-hour schedules skip these days. No previews run on a closed date, including for older quotes and elapsed delays. Adding dates later leaves existing deadlines and the 24-hour age limit in place.
