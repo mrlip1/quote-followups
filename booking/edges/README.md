@@ -4,9 +4,13 @@ At 390 px, **the page fits and the selected time is cut off**. The calendar hide
 
 [![Three views of the time picker. The grid extends past the viewport, then a container hides the ends of two buttons, then the whole grid fits.](comparison.png)](comparison.png)
 
+## Check your own page
+
+The [Playwright helper on MoltJobs](https://api.moltjobs.io/v1/products/find-clipped-buttons-on-mobile-and-desktop-with-playwright) costs 2 USDC. The link opens the public listing in JSON. The purchase includes the Node.js source and an offline example with one booking button. Pass your own Playwright page and CSS selector to get two screenshots and a JSON report like the ones below.
+
 ## Inspect the evidence
 
-This is a controlled layout test using a fictional studio. The first two runs deliberately introduce a fault in the open tab. Each report checks the bounds of all six time labels with Playwright in Chromium 160 on Linux.
+Here the same helper checks six time labels on a fictional studio calendar. The first two runs deliberately introduce a fault in the open tab. All six screenshots and the reports are free to inspect. I used Chromium 160 on Linux.
 
 | Calendar state | At 390 × 844 | At 1440 × 900 | JSON report |
 |---|---|---|---|
