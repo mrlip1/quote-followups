@@ -5,7 +5,7 @@ import re
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
@@ -32,6 +32,11 @@ CREATE TABLE IF NOT EXISTS business_delays (
     org TEXT PRIMARY KEY REFERENCES weekday_hours(org),
     first_hours INTEGER NOT NULL, second_hours INTEGER NOT NULL,
     CHECK (0 < first_hours AND first_hours < second_hours)
+);
+CREATE TABLE IF NOT EXISTS closed_dates (
+    org TEXT NOT NULL REFERENCES weekday_hours(org),
+    local_day TEXT NOT NULL,
+    PRIMARY KEY (org, local_day)
 );
 CREATE TABLE IF NOT EXISTS quotes (
     org TEXT, quote TEXT, customer TEXT NOT NULL, state TEXT NOT NULL
@@ -84,14 +89,14 @@ def timestamp(at):
     return int(at.timestamp())
 
 
-def business_due(now, zone, opening, closing, hours):
+def business_due(now, zone, opening, closing, hours, closed_dates=()):
     """Count elapsed seconds in local weekday shifts, starting at receipt."""
     day = datetime.fromtimestamp(now, zone).replace(
         hour=0, minute=0, second=0, microsecond=0, fold=0
     )
     remaining = hours * 3600
     while True:
-        if day.weekday() < 5:
+        if day.weekday() < 5 and day.date().isoformat() not in closed_dates:
             # Rebuild the local boundaries each day. A weekend can change UTC offset.
             start = max(now, timestamp(day + timedelta(hours=opening)))
             end = timestamp(day + timedelta(hours=closing))
@@ -155,6 +160,24 @@ class Ledger:
                     (org, *business_delays),
                 )
 
+    def set_closed_dates(self, org, dates):
+        """Replace one office's full-day closures. Keep existing due times intact."""
+        check_id(org, "organization")
+        if not isinstance(dates, (list, tuple)):
+            raise TypeError("Provide a list of local dates, or [] to clear it")
+        days = set()
+        for day in dates:
+            if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day:
+                raise ValueError("Use local dates in YYYY-MM-DD format")
+            days.add(day)
+        with self._write() as sql:
+            if not sql("SELECT 1 FROM weekday_hours WHERE org=?", (org,)).fetchone():
+                raise ValueError("Set the office hours and time zone first")
+            sql("DELETE FROM closed_dates WHERE org=?", (org,))
+            self.db.executemany(
+                "INSERT INTO closed_dates VALUES (?, ?)", ((org, day) for day in days)
+            )
+
     @staticmethod
     def _due_times(sql, org, now):
         config = sql(
@@ -165,7 +188,14 @@ class Ledger:
         if not config:
             return [now + delay for delay in DELAYS]
         zone, opening, closing, *hours = config
-        return [business_due(now, ZoneInfo(zone), opening, closing, h) for h in hours]
+        closures = {
+            day
+            for (day,) in sql("SELECT local_day FROM closed_dates WHERE org=?", (org,))
+        }
+        return [
+            business_due(now, ZoneInfo(zone), opening, closing, h, closures)
+            for h in hours
+        ]
 
     def record(
         self,
@@ -367,7 +397,14 @@ class Ledger:
             if hours:
                 zone, opening, closing = hours
                 local = datetime.fromtimestamp(now, ZoneInfo(zone))
-                open_now = local.weekday() < 5 and opening <= local.hour < closing
+                open_now = (
+                    local.weekday() < 5
+                    and opening <= local.hour < closing
+                    and not sql(
+                        "SELECT 1 FROM closed_dates WHERE org=? AND local_day=?",
+                        (org, local.date().isoformat()),
+                    ).fetchone()
+                )
             # A reminder can be due before expiry but picked up after a restart.
             sql(
                 """UPDATE reminders SET status='cancelled', decided_at=?

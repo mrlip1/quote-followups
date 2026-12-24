@@ -1,5 +1,19 @@
 # Quote follow-ups
 
+## Which reminder survives the holiday break?
+
+**One of three.** A New York office sent three quotes at 3:30 pm on Wednesday, December 23. It closes at 5 pm and takes Thursday and Friday off. After 90 minutes on Wednesday, the clock for an eight-hour follow-up starts again at 9 am on Monday.
+
+| Quote | Monday, December 28 at 3:30 pm |
+|---|---|
+| Q-801 | **First reminder ready.** The customer has yet to reply. |
+| Q-802 | The customer replied on Friday. Both reminders stopped. |
+| Q-803 | The price expires at 3:30 pm. Both reminders fall outside the offer. |
+
+[Check the nine rows](holidays.csv) or run `python3 -B demo.py --holidays`. The next reminder for Q-801 is due Wednesday, December 30 at 3:30 pm. These fictional quotes produce local previews only.
+
+[Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional CRM events, weekday hours, your time zone, closed dates and two delays. Choose elapsed hours or business hours.
+
 ## When are eight business hours up?
 
 **Monday at 3:30 pm.** Two quotes arrived Friday at 3:30 pm. The New York office closes at 5 pm and reopens Monday at 9 am. Count 90 minutes on Friday and the remaining 6½ hours on Monday. The clocks went back an hour on Sunday.
@@ -10,8 +24,6 @@
 | 3:30 pm | First reminder ready | Both reminders cancelled |
 
 [Open the six checks](business-hours.csv) or run `python3 -B demo.py --business-hours`. The second reminder for Q-701 is due Wednesday at 3:30 pm, 24 business hours after receipt. These are local previews for fictional quotes. No messages go out.
-
-[Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional CRM events, your time zone, weekday hours and two delays. Choose elapsed hours or business hours.
 
 ## How many quotes turned into bookings?
 
@@ -148,8 +160,9 @@ The second command presents four timed scenes in about 21 seconds. Use a termina
 ## Rules used in this example
 
 - A quote needs a stable customer ID, a quote ID and explicit permission. The default reminders fall 24 and 72 elapsed hours after receipt. The queue skips a reminder that is at least 24 hours late. If both reminders are due at pickup, only the later one can produce a preview.
-- By default the queue runs around the clock. Call `store.set_weekday_hours("A", "America/New_York", 9, 17)` once to limit office A to Monday through Friday from 09:00 up to, but excluding, 17:00. Use one interval in whole hours per office. Holidays are treated as ordinary weekdays. The setting survives a restart.
+- By default the queue runs around the clock. Call `store.set_weekday_hours("A", "America/New_York", 9, 17)` once to limit office A to Monday through Friday from 09:00 up to, but excluding, 17:00. Use one interval in whole hours per office. The setting survives a restart.
 - To count only time inside that window, call `store.set_weekday_hours("A", "America/New_York", 9, 17, business_delays=(8, 24))`. Both delays start at receipt. Choose two increasing whole hours between 1 and 8,760. A reminder that reaches its delay exactly at closing falls due at the next opening. Omit `business_delays` to restore elapsed hours. Changes apply to new quotes. Existing due times stay fixed, and pickup follows the current office hours.
+- After setting hours, call `store.set_closed_dates("A", ["2026-12-24", "2026-12-25"])` before issuing quotes. Use full dates in the office time zone. Each call replaces that office’s saved list. Pass `[]` to clear it. New business-hour schedules skip these days. No previews run on a closed date, including for older quotes and elapsed delays. Adding dates later leaves existing deadlines and the 24-hour age limit in place.
 - A closed office can still receive replies and cancellations. Check the queue again during office hours. The report's `next_due_utc` is the original due time, which may fall outside the window. Waiting never extends a quote or resets a reminder's age.
 - An `issued` event can include `expires_at`, a timezone-aware datetime with whole-second precision. Both the due time and the actual check must be strictly before expiry. An expired quote needs no separate closing event. Use a new quote ID to change the deadline. Without a deadline, the original schedule applies.
 - A reply or booking stops pending previews for that quote, even if the stop arrives before the quote. An opt-out also blocks future quotes for that customer in the same office.

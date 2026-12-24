@@ -1,0 +1,10 @@
+new_york_time,quote,follow_up,first,second,next_due_utc
+2026-12-25T10:00-05:00,Q-801,open,pending,pending,2026-12-28T20:30:00Z
+2026-12-25T10:00-05:00,Q-802,replied,cancelled,cancelled,
+2026-12-25T10:00-05:00,Q-803,open,cancelled,cancelled,
+2026-12-28T15:29-05:00,Q-801,open,pending,pending,2026-12-28T20:30:00Z
+2026-12-28T15:29-05:00,Q-802,replied,cancelled,cancelled,
+2026-12-28T15:29-05:00,Q-803,open,cancelled,cancelled,
+2026-12-28T15:30-05:00,Q-801,open,previewed,pending,2026-12-30T20:30:00Z
+2026-12-28T15:30-05:00,Q-802,replied,cancelled,cancelled,
+2026-12-28T15:30-05:00,Q-803,expired,cancelled,cancelled,

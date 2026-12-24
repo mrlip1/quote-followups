@@ -13,6 +13,7 @@ from demo import (
     business_hours,
     decisions,
     expiry,
+    holidays,
     pause_demo,
     review,
     scenes,
@@ -54,6 +55,100 @@ class FollowUpTests(unittest.TestCase):
         folder = TemporaryDirectory(dir=Path(__file__).resolve().parent)
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "test.db"
+
+    def test_holiday_demo_keeps_only_one_monday_preview(self):
+        with redirect_stdout(StringIO()) as output:
+            holidays(self.path)
+        self.assertEqual(
+            output.getvalue(), Path(__file__).with_name("holidays.csv").read_text()
+        )
+        rows = list(csv.DictReader(StringIO(output.getvalue())))
+        self.assertEqual(len(rows), 9)
+        self.assertEqual(
+            [r["first"] for r in rows[::3]], ["pending", "pending", "previewed"]
+        )
+        self.assertEqual(
+            [r["next_due_utc"] for r in rows[::3]],
+            ["2026-12-28T20:30:00Z"] * 2 + ["2026-12-30T20:30:00Z"],
+        )
+        for row in rows[1::3] + rows[2::3]:
+            self.assertEqual((row["first"], row["second"]), ("cancelled", "cancelled"))
+        self.assertEqual(rows[1]["follow_up"], "replied")
+        self.assertEqual(rows[-1]["follow_up"], "expired")
+        with Ledger(self.path) as s:
+            self.assertEqual(
+                s.counts("A"), {"cancelled": 4, "previewed": 1, "pending": 1}
+            )
+            self.assertEqual(
+                s.preview_due(
+                    "A", at=datetime.fromisoformat(rows[-1]["new_york_time"])
+                ),
+                [],
+            )
+
+    def test_holidays_are_office_local_even_when_utc_has_rolled_over(self):
+        # 21:00 in New York on Dec 1, already Dec 2 in UTC.
+        t = datetime(2026, 12, 2, 2, tzinfo=timezone.utc)
+        with Ledger(self.path) as s:
+            for org in ("A", "B"):
+                s.set_weekday_hours(org, "America/New_York", 20, 24)
+                issue(s, org=org, at=t - timedelta(days=1))
+            s.set_closed_dates("A", ["2026-12-01"])
+        with Ledger(self.path) as s:
+            self.assertEqual(s.preview_due("A", at=t), [])
+            self.assertEqual(s.preview_due("B", at=t), [("q1", 1)])
+            # The elapsed deadline stays fixed and the preview is now a day late.
+            self.assertEqual(s.preview_due("A", at=t + timedelta(days=1)), [])
+            self.assertEqual(s.counts("A"), {"expired": 1, "pending": 1})
+
+    def test_closure_at_next_opening_and_quote_received_on_closed_date(self):
+        with Ledger(self.path) as s:
+            s.set_weekday_hours("A", "UTC", business_delays=(8, 16))
+            s.set_closed_dates("A", ["2026-12-02", "2026-12-02", "2026-12-03"])
+        with Ledger(self.path) as s:
+            issue(s)  # Tue 09:00 plus 8h hits closing. Next opening is Fri 09:00.
+            issue(s, event="e2", quote="q2", at=later(24))
+            self.assertEqual(s.preview_due("A", at=later(48)), [])
+            self.assertEqual(s.preview_due("A", at=later(72)), [("q1", 1)])
+            self.assertEqual(s.preview_due("A", at=later(144)), [("q1", 2), ("q2", 1)])
+
+    def test_closed_dates_replace_atomically_and_clear_without_rescheduling(self):
+        with Ledger(self.path) as s:
+            with self.assertRaises(ValueError):
+                s.set_closed_dates("A", ["2026-12-01"])
+            s.set_weekday_hours("A", "UTC", business_delays=(1, 2))
+            s.set_closed_dates("A", ["2026-12-02"])
+            s.set_closed_dates("A", ["2026-12-01"])
+            for bad in ("2026-12-02", None):
+                with self.subTest(bad=bad), self.assertRaises(TypeError):
+                    s.set_closed_dates("A", bad)
+            for bad in (
+                [None],
+                ["20261201"],
+                ["2026-12-02", "2026-02-29"],
+                [T],
+            ):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    s.set_closed_dates("A", bad)
+            issue(s)
+            s.set_closed_dates("A", [])
+            issue(s, event="e2", quote="q2")
+            self.assertEqual(s.preview_due("A", at=later(1)), [("q2", 1)])
+            self.assertEqual(s.preview_due("A", at=later(2)), [("q2", 2)])
+            self.assertEqual(s.preview_due("A", at=later(25)), [("q1", 1)])
+
+    def test_closing_an_existing_due_day_still_honors_expiry_and_opt_out(self):
+        with Ledger(self.path) as s:
+            s.set_weekday_hours("A", "UTC", business_delays=(1, 4))
+            issue(s, expires_at=later(2))
+            issue(s, event="e2", quote="q2", customer="p2")
+            s.set_closed_dates("A", ["2026-12-01"])
+            self.assertEqual(s.preview_due("A", at=later(1)), [])
+            s.record("A", "stop", "opted_out", "p2", at=later(1))
+            self.assertEqual(s.preview_due("A", at=later(2)), [])
+            self.assertEqual(s.counts("A"), {"cancelled": 4})
+            s.set_closed_dates("A", [])
+            self.assertEqual(s.preview_due("A", at=later(3)), [])
 
     def test_business_demo_counts_hours_across_the_fall_clock_change(self):
         with redirect_stdout(StringIO()) as output:

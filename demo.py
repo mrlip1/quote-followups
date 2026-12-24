@@ -27,11 +27,42 @@ def business_hours(path):
             "A", "reply", "replied", "C7", "Q-702", at=friday + timedelta(days=1)
         )
 
+    print_new_york_checks(
+        path, (monday - timedelta(minutes=1), monday, monday + timedelta(days=2))
+    )
+
+
+def holidays(path):
+    """A Thursday and Friday closure, a reply and a quote with a short lifetime."""
+    ny = ZoneInfo("America/New_York")
+    issued = datetime(2026, 12, 23, 15, 30, tzinfo=ny)
+    friday = datetime(2026, 12, 25, 10, 0, tzinfo=ny)
+    monday = datetime(2026, 12, 28, 15, 30, tzinfo=ny)
+    with Ledger(path) as store:
+        store.set_weekday_hours("A", ny.key, business_delays=(8, 24))
+        store.set_closed_dates("A", ["2026-12-24", "2026-12-25"])
+        for quote in ("Q-801", "Q-802", "Q-803"):
+            store.record(
+                "A",
+                quote,
+                "issued",
+                "C8",
+                quote,
+                at=issued,
+                consent=True,
+                expires_at=monday if quote == "Q-803" else None,
+            )
+    with Ledger(path) as store:
+        store.record("A", "reply", "replied", "C8", "Q-802", at=friday)
+    print_new_york_checks(path, (friday, monday - timedelta(minutes=1), monday))
+
+
+def print_new_york_checks(path, checks):
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(
         ("new_york_time", "quote", "follow_up", "first", "second", "next_due_utc")
     )
-    for now in (monday - timedelta(minutes=1), monday, monday + timedelta(days=2)):
+    for now in checks:
         with Ledger(path) as store:
             store.preview_due("A", at=now)
             for quote, _, state, first, second, due in store.report_rows("A", at=now):
@@ -439,6 +470,11 @@ def main():
         help="count only open hours for two Friday quotes",
     )
     modes.add_argument(
+        "--holidays",
+        action="store_true",
+        help="skip two closed days and a weekend for three quotes",
+    )
+    modes.add_argument(
         "--bookings",
         action="store_true",
         help="count bookings from one day's quotes as CSV",
@@ -450,6 +486,8 @@ def main():
     ) as folder:
         if args.business_hours:
             return business_hours(Path(folder) / "demo.db")
+        if args.holidays:
+            return holidays(Path(folder) / "demo.db")
         if args.bookings:
             return bookings(Path(folder) / "demo.db")
         if args.pause:
