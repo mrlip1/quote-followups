@@ -11,6 +11,8 @@
 | 08:35 · D-102 | 1 | 0 |
 | 09:15 · D-106 | 2 | 1 |
 
+**What if two customers get the wrong item?** Swap one tea crate at D-104 with a coffee crate at D-106. The number of crates still matches at every stop. [See the packing station catch both errors and export the corrected counts](pack/).
+
 Move one coffee crate from D-104 to D-106 on the item list. The truck still has eight crates, but the first customer would get three instead of four. The checker stops before printing either driver's sheet.
 
 ```text
@@ -29,7 +31,7 @@ python3 -B -m dispatch.packing --items dispatch/items.csv
 python3 -B -m unittest -v test_packing
 ```
 
-The [example](packing.py) uses the six fictional [orders](orders.csv) and the timed route below. Each product code starts with an uppercase letter and can contain uppercase letters, digits, hyphens and underscores. Use one row per shipment and product, with a positive whole number of crates. The check compares the sum at each stop with the order. A swap that leaves each stop's total unchanged needs a separate product-level source to detect.
+The [example](packing.py) uses the six fictional [orders](orders.csv) and the timed route below. Each product code starts with an uppercase letter and can contain uppercase letters, digits, hyphens and underscores. Use one row per shipment and product, with a positive whole number of crates. The check compares the sum at each stop with the order. To catch a swap that leaves the counts unchanged, [check the actual item codes](pack/) against the original list while packing.
 
 ## Can the driver deliver by 09:00?
 
