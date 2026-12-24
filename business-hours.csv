@@ -1,0 +1,7 @@
+new_york_time,quote,follow_up,first,second,next_due_utc
+2026-11-02T15:29-05:00,Q-701,open,pending,pending,2026-11-02T20:30:00Z
+2026-11-02T15:29-05:00,Q-702,replied,cancelled,cancelled,
+2026-11-02T15:30-05:00,Q-701,open,previewed,pending,2026-11-04T20:30:00Z
+2026-11-02T15:30-05:00,Q-702,replied,cancelled,cancelled,
+2026-11-04T15:30-05:00,Q-701,open,previewed,previewed,
+2026-11-04T15:30-05:00,Q-702,replied,cancelled,cancelled,

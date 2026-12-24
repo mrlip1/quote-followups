@@ -5,7 +5,7 @@ import re
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS weekday_hours (
     org TEXT PRIMARY KEY, zone TEXT NOT NULL,
     opening INTEGER NOT NULL, closing INTEGER NOT NULL,
     CHECK (0 <= opening AND opening < closing AND closing <= 24)
+);
+CREATE TABLE IF NOT EXISTS business_delays (
+    org TEXT PRIMARY KEY REFERENCES weekday_hours(org),
+    first_hours INTEGER NOT NULL, second_hours INTEGER NOT NULL,
+    CHECK (0 < first_hours AND first_hours < second_hours)
 );
 CREATE TABLE IF NOT EXISTS quotes (
     org TEXT, quote TEXT, customer TEXT NOT NULL, state TEXT NOT NULL
@@ -79,6 +84,25 @@ def timestamp(at):
     return int(at.timestamp())
 
 
+def business_due(now, zone, opening, closing, hours):
+    """Count elapsed seconds in local weekday shifts, starting at receipt."""
+    day = datetime.fromtimestamp(now, zone).replace(
+        hour=0, minute=0, second=0, microsecond=0, fold=0
+    )
+    remaining = hours * 3600
+    while True:
+        if day.weekday() < 5:
+            # Rebuild the local boundaries each day. A weekend can change UTC offset.
+            start = max(now, timestamp(day + timedelta(hours=opening)))
+            end = timestamp(day + timedelta(hours=closing))
+            if start < end:
+                # At the exact closing instant, defer to the next opening.
+                if remaining < end - start:
+                    return start + remaining
+                remaining -= end - start
+        day += timedelta(days=1)
+
+
 class Ledger:
     def __init__(self, path):
         self.db = sqlite3.connect(path, isolation_level=None, timeout=5)
@@ -98,8 +122,10 @@ class Ledger:
             self.db.execute("BEGIN IMMEDIATE")
             yield self.db.execute
 
-    def set_weekday_hours(self, org, zone, opening=9, closing=17):
-        """Limit preview pickup to a single local interval on Monday to Friday."""
+    def set_weekday_hours(
+        self, org, zone, opening=9, closing=17, *, business_delays=None
+    ):
+        """Set pickup hours and optionally count new delays in working hours."""
         check_id(org, "organization")
         if (
             type(opening) is not int
@@ -108,6 +134,13 @@ class Ledger:
         ):
             raise ValueError("Use whole hours in one day, with opening before closing")
         ZoneInfo(zone)  # Resolve the name before replacing a working schedule.
+        if business_delays is not None and not (
+            isinstance(business_delays, (list, tuple))
+            and len(business_delays) == 2
+            and all(type(h) is int for h in business_delays)
+            and 0 < business_delays[0] < business_delays[1] <= 8760
+        ):
+            raise ValueError("Use two increasing whole business hours from 1 to 8760")
         with self._write() as sql:
             sql(
                 """INSERT INTO weekday_hours VALUES (?, ?, ?, ?)
@@ -115,6 +148,24 @@ class Ledger:
                        zone=excluded.zone, opening=excluded.opening, closing=excluded.closing""",
                 (org, zone, opening, closing),
             )
+            sql("DELETE FROM business_delays WHERE org=?", (org,))
+            if business_delays is not None:
+                sql(
+                    "INSERT INTO business_delays VALUES (?,?,?)",
+                    (org, *business_delays),
+                )
+
+    @staticmethod
+    def _due_times(sql, org, now):
+        config = sql(
+            """SELECT zone, opening, closing, first_hours, second_hours
+               FROM weekday_hours JOIN business_delays USING (org) WHERE org=?""",
+            (org,),
+        ).fetchone()
+        if not config:
+            return [now + delay for delay in DELAYS]
+        zone, opening, closing, *hours = config
+        return [business_due(now, ZoneInfo(zone), opening, closing, h) for h in hours]
 
     def record(
         self,
@@ -210,8 +261,7 @@ class Ledger:
                 if state != "open":
                     return Result(state)
                 scheduled = 0
-                for step, delay in enumerate(DELAYS, start=1):
-                    due = now + delay
+                for step, due in enumerate(self._due_times(sql, org, now), start=1):
                     valid = cutoff is None or due < cutoff
                     scheduled += int(valid)
                     sql(
@@ -337,9 +387,11 @@ class Ledger:
                           ORDER BY r.due, r.quote""",
                 (org, now),
             ).fetchall()
+            # Both steps can now fall within a day. Only preview the latest due step.
+            latest = {quote: step for quote, step, due in rows}
             for quote, step, due in rows:
-                # A late restart must never produce a burst of old reminders.
-                status = "expired" if now >= due + DAY else "previewed"
+                stale = now >= due + DAY or step != latest[quote]
+                status = "expired" if stale else "previewed"
                 if not open_now and status == "previewed":
                     continue  # Keep the original due time so the age limit still applies.
                 sql(

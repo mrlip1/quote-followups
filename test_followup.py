@@ -8,7 +8,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfoNotFoundError
 
-from demo import bookings, decisions, expiry, pause_demo, review, scenes, weekend
+from demo import (
+    bookings,
+    business_hours,
+    decisions,
+    expiry,
+    pause_demo,
+    review,
+    scenes,
+    weekend,
+)
 from followup import Conflict, Ledger, Result
 
 T = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
@@ -45,6 +54,113 @@ class FollowUpTests(unittest.TestCase):
         folder = TemporaryDirectory(dir=Path(__file__).resolve().parent)
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "test.db"
+
+    def test_business_demo_counts_hours_across_the_fall_clock_change(self):
+        with redirect_stdout(StringIO()) as output:
+            business_hours(self.path)
+        self.assertEqual(
+            output.getvalue(),
+            Path(__file__).with_name("business-hours.csv").read_text(),
+        )
+        rows = list(csv.DictReader(StringIO(output.getvalue())))
+        self.assertEqual(
+            [r["first"] for r in rows[::2]], ["pending", "previewed", "previewed"]
+        )
+        self.assertEqual(
+            [r["next_due_utc"] for r in rows[::2]],
+            ["2026-11-02T20:30:00Z", "2026-11-04T20:30:00Z", ""],
+        )
+        for row in rows[1::2]:
+            self.assertEqual(
+                (row["follow_up"], row["first"], row["second"]),
+                ("replied", "cancelled", "cancelled"),
+            )
+        with Ledger(self.path) as s:
+            self.assertEqual(s.counts("A"), {"cancelled": 2, "previewed": 2})
+            self.assertEqual(
+                s.preview_due(
+                    "A", at=datetime.fromisoformat(rows[-1]["new_york_time"])
+                ),
+                [],
+            )
+
+    def test_business_delays_survive_restart_and_spring_clock_change(self):
+        friday = datetime(2026, 3, 6, 21, 47, 12, tzinfo=timezone.utc)
+        monday = datetime(2026, 3, 9, 20, 47, 12, tzinfo=timezone.utc)
+        with Ledger(self.path) as s:
+            s.set_weekday_hours("A", "America/New_York", business_delays=(8, 16))
+        with Ledger(self.path) as s:
+            issue(s, at=friday)
+            issue(s, org="B", at=friday)
+            self.assertEqual(
+                s.preview_due("B", at=friday + timedelta(days=1)), [("q1", 1)]
+            )
+            self.assertEqual(s.preview_due("A", at=monday - timedelta(seconds=1)), [])
+            self.assertEqual(s.preview_due("A", at=monday), [("q1", 1)])
+            self.assertEqual(
+                s.preview_due("A", at=monday + timedelta(days=1)), [("q1", 2)]
+            )
+
+    def test_business_delay_at_close_rolls_to_open_before_expiry_check(self):
+        friday = T + timedelta(days=3)
+        monday = friday + timedelta(days=3)
+        with Ledger(self.path) as s:
+            s.set_weekday_hours("A", "UTC", business_delays=(8, 16))
+            self.assertEqual(
+                issue(s, at=friday, expires_at=monday), Result("outside_validity")
+            )
+            issue(s, at=friday, event="e2", quote="q2")
+            issue(s, at=friday + timedelta(hours=8), event="e3", quote="q3")
+            issue(s, at=friday + timedelta(days=1), event="e4", quote="q4")
+            self.assertEqual(s.preview_due("A", at=friday + timedelta(hours=8)), [])
+            self.assertEqual(s.preview_due("A", at=monday), [("q2", 1)])
+            self.assertEqual(
+                s.preview_due("A", at=monday + timedelta(days=1)),
+                [("q2", 2), ("q3", 1), ("q4", 1)],
+            )
+
+    def test_short_delays_skip_a_superseded_step_on_late_pickup(self):
+        with Ledger(self.path) as s:
+            s.set_weekday_hours("A", "UTC", business_delays=(2, 4))
+            issue(s)
+            issue(s, event="e2", quote="q2")
+            s.pause("A", "q2", "review", at=later(1))
+            self.assertEqual(s.preview_due("A", at=later(5)), [("q1", 2)])
+            self.assertEqual(s.resume("A", "q2", "review", at=later(5)).affected, 2)
+            self.assertEqual(
+                s.counts("A"), {"expired": 1, "previewed": 1, "cancelled": 2}
+            )
+
+    def test_switch_to_elapsed_time_only_affects_new_quotes(self):
+        with Ledger(self.path) as s:
+            s.set_weekday_hours("A", "UTC", business_delays=(1, 3))
+            issue(s)
+            s.set_weekday_hours("A", "UTC")
+            self.assertEqual(issue(s, at=later(1)), Result("duplicate"))
+            self.assertEqual(issue(s, event="retry", at=later(1)), Result("existing"))
+            issue(s, event="e2", quote="q2", at=later(1))
+            self.assertEqual(s.preview_due("A", at=later(1)), [("q1", 1)])
+            self.assertEqual(s.preview_due("A", at=later(3)), [("q1", 2)])
+            self.assertEqual(s.preview_due("A", at=later(25)), [("q2", 1)])
+
+    def test_invalid_delays_keep_previous_hours_and_delays(self):
+        with Ledger(self.path) as s:
+            s.set_weekday_hours("A", "UTC", business_delays=(1, 2))
+            for pair in (
+                (),
+                (2,),
+                (0, 2),
+                (3, 3),
+                (2, 1),
+                (True, 2),
+                (1, 2.0),
+                (2, 8761),
+                "12",
+            ):
+                with self.subTest(pair=pair), self.assertRaises(ValueError):
+                    s.set_weekday_hours("A", "UTC", 12, 16, business_delays=pair)
+            issue(s)
+            self.assertEqual(s.preview_due("A", at=later(1)), [("q1", 1)])
 
     def review_list(self, store, at, org="A"):
         output = StringIO()

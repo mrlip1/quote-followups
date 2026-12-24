@@ -14,6 +14,39 @@ from followup import Ledger
 START = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
 
 
+def business_hours(path):
+    """Two Friday quotes, one weekend reply and a change of UTC offset."""
+    ny = ZoneInfo("America/New_York")
+    friday = datetime(2026, 10, 30, 15, 30, tzinfo=ny)
+    monday = datetime(2026, 11, 2, 15, 30, tzinfo=ny)
+    with Ledger(path) as store:
+        store.set_weekday_hours("A", ny.key, 9, 17, business_delays=(8, 24))
+        for quote in ("Q-701", "Q-702"):
+            store.record("A", quote, "issued", "C7", quote, at=friday, consent=True)
+        store.record(
+            "A", "reply", "replied", "C7", "Q-702", at=friday + timedelta(days=1)
+        )
+
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(
+        ("new_york_time", "quote", "follow_up", "first", "second", "next_due_utc")
+    )
+    for now in (monday - timedelta(minutes=1), monday, monday + timedelta(days=2)):
+        with Ledger(path) as store:
+            store.preview_due("A", at=now)
+            for quote, _, state, first, second, due in store.report_rows("A", at=now):
+                writer.writerow(
+                    (
+                        now.isoformat(timespec="minutes"),
+                        quote,
+                        state,
+                        first,
+                        second,
+                        due,
+                    )
+                )
+
+
 def bookings(path):
     """Count bookings even when a reply stopped the reminders first."""
     with Ledger(path) as store:
@@ -401,6 +434,11 @@ def main():
         help="show a price check and a reply during a pause",
     )
     modes.add_argument(
+        "--business-hours",
+        action="store_true",
+        help="count only open hours for two Friday quotes",
+    )
+    modes.add_argument(
         "--bookings",
         action="store_true",
         help="count bookings from one day's quotes as CSV",
@@ -410,6 +448,8 @@ def main():
     with TemporaryDirectory(
         prefix="quotes-", dir=Path(__file__).resolve().parent
     ) as folder:
+        if args.business_hours:
+            return business_hours(Path(folder) / "demo.db")
         if args.bookings:
             return bookings(Path(folder) / "demo.db")
         if args.pause:

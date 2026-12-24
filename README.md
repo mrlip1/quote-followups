@@ -1,5 +1,18 @@
 # Quote follow-ups
 
+## When are eight business hours up?
+
+**Monday at 3:30 pm.** Two quotes arrived Friday at 3:30 pm. The New York office closes at 5 pm and reopens Monday at 9 am. Count 90 minutes on Friday and the remaining 6½ hours on Monday. The clocks went back an hour on Sunday.
+
+| Monday check | Q-701 | Q-702 |
+|---|---|---|
+| 3:29 pm | One minute left | Customer replied Saturday |
+| 3:30 pm | First reminder ready | Both reminders cancelled |
+
+[Open the six checks](business-hours.csv) or run `python3 -B demo.py --business-hours`. The second reminder for Q-701 is due Wednesday at 3:30 pm, 24 business hours after receipt. These are local previews for fictional quotes. No messages go out.
+
+[Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional CRM events, your time zone, weekday hours and two delays. Choose elapsed hours or business hours.
+
 ## How many quotes turned into bookings?
 
 **Two of four quotes led to a booking (50%).** One customer received all four quotes on December 1. Here is what the office knew by midnight UTC at the start of December 4.
@@ -12,8 +25,6 @@
 | Q-604 | The customer declined | No |
 
 [Open the one-row report](bookings.csv) or run `python3 -B demo.py --bookings`. A reply stops reminders immediately. The office can still count a later booking. The sample uses fictional data and never sends messages.
-
-[Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional examples of the events your CRM can provide, your time zone, office hours and two reminder delays.
 
 ## What happens when a rep takes over?
 
@@ -122,7 +133,7 @@ Run `python3 -B demo.py --decisions` to check four fictional quotes for one cust
 
 ## Try it locally
 
-Run from this directory with Python 3.10+ and its standard library. The weekend demo and tests also need the IANA time zone database, available on most Linux systems.
+Run from this directory with Python 3.10+ and its standard library. The office calendar examples and tests also need the IANA time zone database, available on most Linux systems.
 
 ```sh
 python3 -B demo.py
@@ -134,8 +145,9 @@ The second command presents four timed scenes in about 21 seconds. Use a termina
 
 ## Rules used in this example
 
-- A quote needs a stable customer ID, a quote ID and explicit permission. The two reminder times are 24 and 72 hours after receipt. The queue skips any reminder that is at least 24 hours late.
+- A quote needs a stable customer ID, a quote ID and explicit permission. The default reminders fall 24 and 72 elapsed hours after receipt. The queue skips a reminder that is at least 24 hours late. If both reminders are due at pickup, only the later one can produce a preview.
 - By default the queue runs around the clock. Call `store.set_weekday_hours("A", "America/New_York", 9, 17)` once to limit office A to Monday through Friday from 09:00 up to, but excluding, 17:00. Use one interval in whole hours per office. Holidays are treated as ordinary weekdays. The setting survives a restart.
+- To count only time inside that window, call `store.set_weekday_hours("A", "America/New_York", 9, 17, business_delays=(8, 24))`. Both delays start at receipt. Choose two increasing whole hours between 1 and 8,760. A reminder that reaches its delay exactly at closing falls due at the next opening. Omit `business_delays` to restore elapsed hours. Changes apply to new quotes. Existing due times stay fixed, and pickup follows the current office hours.
 - A closed office can still receive replies and cancellations. Check the queue again during office hours. The report's `next_due_utc` is the original due time, which may fall outside the window. Waiting never extends a quote or resets a reminder's age.
 - An `issued` event can include `expires_at`, a timezone-aware datetime with whole-second precision. Both the due time and the actual check must be strictly before expiry. An expired quote needs no separate closing event. Use a new quote ID to change the deadline. Without a deadline, the original schedule applies.
 - A reply or booking stops pending previews for that quote, even if the stop arrives before the quote. An opt-out also blocks future quotes for that customer in the same office.
