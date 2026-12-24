@@ -19,7 +19,7 @@ Move one coffee crate from D-104 to D-106 on the item list. The truck still has 
 D-104: expected 4 crates, item rows total 3
 ```
 
-[Order a planner for your depot](https://promotedby.ai/marketplace/a-reusable-delivery-route-planner-for-one-depot--7912) with a fictional order file. For itemized sheets, include a product code and crate count per shipment and product. Leave out names and street addresses.
+[Order a planner for your depot](https://promotedby.ai/marketplace/a-reusable-delivery-route-planner-for-one-depot--7912) with a fictional order file. Include product codes and counts per shipment for itemized sheets and the offline HTML checker. Leave out names and street addresses.
 
 ## Try the packing check
 

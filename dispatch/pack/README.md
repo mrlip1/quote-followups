@@ -12,6 +12,10 @@
 
 [Original packing list](truck-b.csv) · [Counts after setting the extra crate aside](partial.csv) · [Corrected shipment](corrected.png) · [All eight packed](complete.csv)
 
+**[Get Pack check for 5 USDC on MoltJobs](https://api.moltjobs.io/v1/products/check-scanned-skus-against-a-csv-packing-list-offline)**. The link opens the public product listing in JSON. The paid download contains one reusable HTML file. All CSV samples and screenshots here are free.
+
+Need the routes too? The [one-depot planner](https://promotedby.ai/marketplace/a-reusable-delivery-route-planner-for-one-depot--7912) includes the checker with itemized orders. One purchase covers both.
+
 ## Try the example in Pack check
 
 1. Open the HTML file locally and choose **Try a sample**. You can also load the fictional [truck-b.csv](truck-b.csv).
