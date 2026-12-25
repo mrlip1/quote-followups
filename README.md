@@ -161,6 +161,8 @@ For the booking step, [try a full Sunday](booking/). A portrait session for two 
 
 ## Check stock before sending an alert
 
+[Is that zero current?](stock/freshness.csv) A seven-minute-old count could trigger a premature sellout warning. With a five-minute limit, only South gets an alert at 15:10. A fresh count confirms North’s sellout two minutes later.
+
 [Can North ship a mug?](stock/) The shop still has nine, but all nine are at South. Only North gets a sellout warning. [Check both warehouses](stock/locations.csv) or [follow one product from eight to zero](stock/inventory.csv).
 
 [Compare discount, price and restock alerts](stock/#when-is-the-mug-really-30-off). At $28.01 a $40 mug misses a 30% discount by one cent. The $27 offer is sold out. Only the $28 offer triggers a preview.

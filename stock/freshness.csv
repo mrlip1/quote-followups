@@ -1,0 +1,9 @@
+checked_utc,sku,location,units,reorder_at,result,reported_units,sampled_utc,max_age_seconds
+2026-12-01T15:00:00Z,MUG-12,North,8,3,baseline,8,2026-12-01T14:59:00Z,300
+2026-12-01T15:00:00Z,MUG-12,South,6,2,baseline,6,2026-12-01T15:00:00Z,300
+2026-12-01T15:10:00Z,MUG-12,North,,3,stale,0,2026-12-01T15:03:00Z,300
+2026-12-01T15:10:00Z,MUG-12,South,2,2,low stock,2,2026-12-01T15:09:00Z,300
+2026-12-01T15:12:00Z,MUG-12,North,0,3,out of stock,0,2026-12-01T15:12:00Z,300
+2026-12-01T15:12:00Z,MUG-12,South,2,2,within reorder range,2,2026-12-01T15:11:00Z,300
+2026-12-01T15:14:00Z,MUG-12,North,0,3,still empty,0,2026-12-01T15:13:00Z,300
+2026-12-01T15:14:00Z,MUG-12,South,1,2,within reorder range,1,2026-12-01T15:14:00Z,300

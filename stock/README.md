@@ -1,4 +1,19 @@
-# Nine mugs in stock. Can North ship one?
+# The feed says zero. Did North sell out?
+
+**Wait for a fresh count.** At 15:10, North’s zero is seven minutes old. This shop accepts counts up to five minutes old. South’s count is current, so the monitor flags low stock there. At 15:12 a fresh zero confirms the sellout at North.
+
+[Check the eight readings](freshness.csv) · [Order a Telegram monitor for $100](https://promotedby.ai/marketplace/telegram-alerts-when-a-price-or-stock-level-chan-2dyw)
+
+| Check (UTC) | North | South | Alert preview |
+|---|---|---|---|
+| 15:00 | 8 | 6 | Save both counts |
+| 15:10 | 0 from 15:03 | 2 | **South is low** |
+| 15:12 | 0 from 15:12 | 2 | **North sold out** |
+| 15:14 | 0 | 1 | No repeats |
+
+In the CSV, `reported_units` shows the number from the feed. An empty `units` cell means that the monitor skipped that reading. The last confirmed count still applies. The example uses fictional data and sends no messages.
+
+## Nine mugs in stock. Can North ship one?
 
 **No. All nine are at South.** At 14:15 the monitor flags a sellout at North, even though the shop still has nine blue mugs. Both warehouses use the same product code.
 
@@ -125,6 +140,8 @@ https://shop.example/products/mug-12
 Run these commands from the repository root with Python 3.10 or newer.
 
 ```sh
+python3 -B -m stock.locations --freshness
+python3 -B -m stock.locations --freshness --history
 python3 -B -m stock.locations
 python3 -B -m stock.locations --history
 python3 -B stock/watch.py --inventory
@@ -143,6 +160,7 @@ Each check reopens a temporary SQLite file. The first complete reading sets a ba
 Pick one rule per product. To change a rule, start a fresh history. Inventory checks use only the unit count. The other three rules require a stock flag and a price in cents.
 
 - For multiple warehouses, `locations.check(path, "MUG-12", when, {"North": 0, "South": 9}, {"North": 3, "South": 2})` records one snapshot. Use stable location IDs. Omit a missing count but keep its reorder point. A conflicting retry, unexpected location or change in thresholds rejects the whole snapshot. Use `locations.export(path, stream)` for this history.
+- To check age, add `sampled_at={"North": north_time, "South": south_time}, max_age_seconds=300`. Use timezone-aware datetimes for the check and each warehouse's actual inventory snapshot. A reading exactly 300 seconds old still counts. The monitor skips missing or future times, older snapshots and conflicting counts for the same sample time. Changing the age limit requires a new history.
 - `observe(path, "MUG-12", when, {"units": 3}, reorder_at=3)` uses a whole number of units on hand and a positive reorder point. A missing, negative or non-integer count leaves the previous state intact. The CSV shows the count and reorder point.
 - `observe(..., discount=Discount(4000, 30))` checks for at least 30% off $40. The comparison uses integer cents before rounding. The CSV includes the reference and minimum percentage for products with a discount rule.
 - `observe(..., below_cents=2500)` checks for a price strictly below $25.
@@ -155,5 +173,7 @@ The shop, product link and checks are fictional. This offline demo tests the dec
 [Order a Telegram monitor for one public HTTPS JSON feed](https://promotedby.ai/marketplace/telegram-alerts-when-a-price-or-stock-level-chan-2dyw). For $100 you get one rule, Python source, a scheduler example, a CSV history, data warnings, a dry run and retry tests. Delivery takes up to 72 hours. You host it and set the bot token.
 
 The package covers up to 100 products. For stock by location, each product at each warehouse counts once. For example, 50 products across two warehouses use all 100 places.
+
+For the optional age check, identify the field that tells us when each warehouse took its count and specify how old a reading can be. The time of the last sale alone cannot tell us how recently a warehouse checked its stock.
 
 Include a fictional sample response, the permitted polling rate and the fields for the product name and link. For inventory alerts, send stable IDs, whole unit counts and a reorder point for each location and item. For discount alerts, send each item's reference price and minimum whole percentage. For fixed price alerts, send a limit per item. The monitor never places an order.
