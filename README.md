@@ -147,7 +147,7 @@ For the booking step, [try a full Sunday](booking/). A portrait session for two 
 
 ## Check stock before sending an alert
 
-[See when to reorder](stock/). The monitor warns the shop when three mugs remain. The next warning comes at zero, even if a check in between has a missing count. [Read the six inventory checks](stock/inventory.csv).
+[Can North ship a mug?](stock/) The shop still has nine, but all nine are at South. Only North gets a sellout warning. [Check both warehouses](stock/locations.csv) or [follow one product from eight to zero](stock/inventory.csv).
 
 [Compare discount, price and restock alerts](stock/#when-is-the-mug-really-30-off). At $28.01 a $40 mug misses a 30% discount by one cent. The $27 offer is sold out. Only the $28 offer triggers a preview.
 

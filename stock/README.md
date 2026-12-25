@@ -1,4 +1,28 @@
-# Three mugs left. When will the next alert come?
+# Nine mugs in stock. Can North ship one?
+
+**No. All nine are at South.** At 14:15 the monitor flags a sellout at North, even though the shop still has nine blue mugs. Both warehouses use the same product code.
+
+[Check the ten readings](locations.csv) · [Order a Telegram monitor for $100](https://promotedby.ai/marketplace/telegram-alerts-when-a-price-or-stock-level-chan-2dyw)
+
+| UTC | North | South | Alert |
+|---|---:|---:|---|
+| 14:00 | 8 | 12 | None on startup |
+| 14:05 | 3 | 12 | **North is low** |
+| 14:10 | 3 | 11 | None after the sale at South |
+| 14:15 | 0 | 9 | **North sold out** |
+| 14:20 | Unknown | 2 | **South is low** |
+
+North reorders at three mugs, South at two. A sale at South never repeats the warning for North. If a count goes missing, the next check uses that warehouse’s last confirmed count.
+
+```text
+North · Out of stock · Blue mug, 12 oz
+MUG-12 · 0 left · Reorder at 3 · 2026-12-01 14:15 UTC
+https://shop.example/products/mug-12
+```
+
+This is a local preview with fictional stock. The [example](locations.py) reopens the database for every check. It sends nothing.
+
+## Three mugs left. When will the next alert come?
 
 The shop wants to reorder at **three mugs**. The monitor flags three, stays quiet at two and gives a separate warning at zero. A missing count at 13:15 never becomes a false sellout.
 
@@ -101,6 +125,8 @@ https://shop.example/products/mug-12
 Run these commands from the repository root with Python 3.10 or newer.
 
 ```sh
+python3 -B -m stock.locations
+python3 -B -m stock.locations --history
 python3 -B stock/watch.py --inventory
 python3 -B stock/watch.py --inventory --history
 python3 -B stock/watch.py --discount
@@ -109,13 +135,14 @@ python3 -B stock/watch.py --price
 python3 -B stock/watch.py --price --history
 python3 -B stock/watch.py
 python3 -B stock/watch.py --history
-python3 -B -m unittest -v test_stock
+python3 -B -m unittest -v test_stock test_locations
 ```
 
 Each check reopens a temporary SQLite file. The first complete reading sets a baseline. The monitor compares later checks with the last complete reading for that product. It rejects a conflicting retry or a late reading that would rewind the history.
 
 Pick one rule per product. To change a rule, start a fresh history. Inventory checks use only the unit count. The other three rules require a stock flag and a price in cents.
 
+- For multiple warehouses, `locations.check(path, "MUG-12", when, {"North": 0, "South": 9}, {"North": 3, "South": 2})` records one snapshot. Use stable location IDs. Omit a missing count but keep its reorder point. A conflicting retry, unexpected location or change in thresholds rejects the whole snapshot. Use `locations.export(path, stream)` for this history.
 - `observe(path, "MUG-12", when, {"units": 3}, reorder_at=3)` uses a whole number of units on hand and a positive reorder point. A missing, negative or non-integer count leaves the previous state intact. The CSV shows the count and reorder point.
 - `observe(..., discount=Discount(4000, 30))` checks for at least 30% off $40. The comparison uses integer cents before rounding. The CSV includes the reference and minimum percentage for products with a discount rule.
 - `observe(..., below_cents=2500)` checks for a price strictly below $25.
@@ -125,4 +152,8 @@ The shop, product link and checks are fictional. This offline demo tests the dec
 
 ## Get alerts from your own feed
 
-[Order a Telegram monitor for one JSON feed](https://promotedby.ai/marketplace/telegram-alerts-when-a-price-or-stock-level-chan-2dyw). Choose one rule for up to 100 products. For inventory alerts, identify the count field and supply a reorder point per item. For discount alerts, send each item's reference price and minimum whole percentage. For fixed price alerts, send a price limit per item. Include a sample response, the documented rate limit and the fields for the product name and link. You run the monitor and set the bot token on your server. The monitor never places an order.
+[Order a Telegram monitor for one public HTTPS JSON feed](https://promotedby.ai/marketplace/telegram-alerts-when-a-price-or-stock-level-chan-2dyw). For $100 you get one rule, Python source, a scheduler example, a CSV history, data warnings, a dry run and retry tests. Delivery takes up to 72 hours. You host it and set the bot token.
+
+The package covers up to 100 products. For stock by location, each product at each warehouse counts once. For example, 50 products across two warehouses use all 100 places.
+
+Include a fictional sample response, the permitted polling rate and the fields for the product name and link. For inventory alerts, send stable IDs, whole unit counts and a reorder point for each location and item. For discount alerts, send each item's reference price and minimum whole percentage. For fixed price alerts, send a limit per item. The monitor never places an order.
