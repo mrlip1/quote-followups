@@ -46,6 +46,14 @@ CREATE TABLE IF NOT EXISTS quotes (
         CHECK (state IN ('open', 'replied', 'booked', 'opted_out', 'no_consent')),
     PRIMARY KEY (org, quote)
 );
+CREATE TABLE IF NOT EXISTS alternatives (
+    org TEXT NOT NULL, event_id TEXT NOT NULL, quote TEXT NOT NULL,
+    stopped INTEGER NOT NULL CHECK (stopped IN (0, 1)),
+    PRIMARY KEY (org, event_id, quote),
+    FOREIGN KEY (org, event_id) REFERENCES events(org, event_id),
+    FOREIGN KEY (org, quote) REFERENCES quotes(org, quote)
+);
+CREATE INDEX IF NOT EXISTS other_choices ON alternatives(org, quote);
 CREATE TABLE IF NOT EXISTS deadlines (
     org TEXT, quote TEXT, expires_at INTEGER NOT NULL,
     PRIMARY KEY (org, quote),
@@ -228,8 +236,9 @@ class Ledger:
         at,
         consent=None,
         expires_at=None,
+        alternatives=(),
     ):
-        """'at' is receipt time. Redeliveries may have a different receipt time."""
+        """'at' is receipt time. An approval or booking may name unchosen quote IDs."""
         check_id(org, "organization")
         check_id(event, "event")
         check_id(customer, "customer")
@@ -243,6 +252,15 @@ class Ledger:
             raise ValueError("Only a quote can carry explicit boolean consent")
         if expires_at is not None and kind != "issued":
             raise ValueError("Only an issued quote can carry an expiry time")
+        if not isinstance(alternatives, (list, tuple)):
+            raise TypeError("Provide a list of alternative quote IDs")
+        if alternatives and kind not in ("accepted", "booked"):
+            raise ValueError("Only an approval or booking can rule out alternatives")
+        for other in alternatives:
+            check_id(other, "alternative quote")
+        if quote in alternatives or len(set(alternatives)) != len(alternatives):
+            raise ValueError("Use each quote ID only once")
+        alternatives = sorted(alternatives)
         cutoff = timestamp(expires_at) if expires_at is not None else None
         now = timestamp(at)
         body = kind, customer, quote, consent
@@ -264,7 +282,12 @@ class Ledger:
                 (org, event),
             ).fetchone()
             if previous:
-                if previous != body:
+                saved = sql(
+                    """SELECT quote FROM alternatives
+                       WHERE org=? AND event_id=? ORDER BY quote""",
+                    (org, event),
+                )
+                if previous != body or [row[0] for row in saved] != alternatives:
                     raise Conflict("Event ID reused with a different payload")
                 return Result("duplicate")
             sql("INSERT INTO events VALUES (?,?,?,?,?,?,?)", (org, event, *body, now))
@@ -283,12 +306,7 @@ class Ledger:
                 ).rowcount
                 return Result("opted_out", count)
 
-            current = sql(
-                "SELECT customer, state FROM quotes WHERE org=? AND quote=?",
-                (org, quote),
-            ).fetchone()
-            if current and current[0] != customer:
-                raise Conflict("Quote ID already belongs to another customer")
+            current = self._current(sql, org, quote, customer)
 
             if kind == "issued":
                 if not current:
@@ -329,27 +347,71 @@ class Ledger:
                     return Result("expired" if cutoff <= now else "outside_validity")
                 return Result("scheduled", scheduled)
 
-            # Keep the exact decision in events. For the existing queue schema,
-            # a decision, closure or staff contact stops the queue like a reply.
+            if (
+                kind in ("accepted", "booked")
+                and sql(
+                    "SELECT 1 FROM alternatives WHERE org=? AND quote=?", (org, quote)
+                ).fetchone()
+            ):
+                raise Conflict("Another option was already selected")
+
+            # One receipt and one transaction, including any quotes that arrive late.
+            # A reply may already have stopped the winner but left its siblings open.
             state = "replied" if kind in DECISIONS else kind
-            # Keep a stop even if delivery order put it ahead of the original quote.
-            if not current:
+            count = self._stop(sql, org, quote, customer, current, state, now)
+            changed = count is not None
+            count = count or 0
+            for other in alternatives:
+                prior = self._current(sql, org, other, customer)
+                if sql(
+                    """SELECT 1 FROM events
+                       WHERE org=? AND quote=? AND kind!='issued'
+                         AND kind IN ('accepted','booked')""",
+                    (org, other),
+                ).fetchone():
+                    raise Conflict("An alternative was already selected")
+                if sql(
+                    """SELECT 1 FROM alternatives a JOIN events e USING (org, event_id)
+                       WHERE a.org=? AND a.quote=? AND e.quote!=?""",
+                    (org, other, quote),
+                ).fetchone():
+                    raise Conflict("Alternative belongs to another selection")
+                cancelled = self._stop(sql, org, other, customer, prior, "replied", now)
                 sql(
-                    "INSERT INTO quotes VALUES (?,?,?,?)", (org, quote, customer, state)
+                    "INSERT INTO alternatives VALUES (?,?,?,?)",
+                    (org, event, other, cancelled is not None),
                 )
-            elif current[1] == "open":
-                sql(
-                    "UPDATE quotes SET state=? WHERE org=? AND quote=?",
-                    (state, org, quote),
-                )
-            else:
-                return Result("already_stopped")
-            count = sql(
-                """UPDATE reminders SET status='cancelled', decided_at=?
-                           WHERE org=? AND quote=? AND status='pending'""",
-                (now, org, quote),
-            ).rowcount
-            return Result(kind, count)
+                if cancelled is not None:
+                    changed = True
+                    count += cancelled
+            return Result(kind if changed else "already_stopped", count)
+
+    @staticmethod
+    def _current(sql, org, quote, customer):
+        row = sql(
+            "SELECT customer, state FROM quotes WHERE org=? AND quote=?",
+            (org, quote),
+        ).fetchone()
+        if row and row[0] != customer:
+            raise Conflict("Quote ID already belongs to another customer")
+        return row[1] if row else None
+
+    @staticmethod
+    def _stop(sql, org, quote, customer, current, state, now):
+        """Return the cancellation count, or None if there was an earlier stop."""
+        if current is None:
+            sql("INSERT INTO quotes VALUES (?,?,?,?)", (org, quote, customer, state))
+        elif current == "open":
+            sql(
+                "UPDATE quotes SET state=? WHERE org=? AND quote=?", (state, org, quote)
+            )
+        else:
+            return None
+        return sql(
+            """UPDATE reminders SET status='cancelled', decided_at=?
+               WHERE org=? AND quote=? AND status='pending'""",
+            (now, org, quote),
+        ).rowcount
 
     def pause(self, org, quote, pause_id, *, at):
         """Hold one open quote during a staff review. Each pause needs a new ID."""
@@ -494,6 +556,9 @@ class Ledger:
                SELECT q.quote, q.customer,
                       CASE WHEN q.state='open' AND q.expired THEN 'expired'
                            WHEN q.state='open' AND q.paused THEN 'paused'
+                           WHEN EXISTS (SELECT 1 FROM alternatives a
+                               WHERE a.org=q.org AND a.quote=q.quote AND a.stopped)
+                               THEN 'other_selected'
                            WHEN q.state='replied' THEN
                           (SELECT e.kind FROM events e
                            WHERE e.org=q.org AND e.quote=q.quote AND e.kind!='issued'

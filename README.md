@@ -1,5 +1,20 @@
 # Quote follow-ups
 
+## The customer chose one of three repair options. What’s still due?
+
+**Only the maintenance reminder.** The same customer also requested a service visit. They approved repair Q-102 two hours after receiving all four quotes.
+
+| Quote | Decision | Next morning |
+|---|---|---|
+| Q-101 | Other repair option | Stopped |
+| Q-102 | Approved repair | Stopped |
+| Q-103 | Other repair option | Stopped |
+| Q-104 | Separate maintenance visit | First reminder ready |
+
+[Check the four rows](options.csv) or run `python3 -B demo.py --options`. The CRM names Q-101 and Q-103 as alternatives to Q-102. Six pending reminders stop together. A duplicate approval after a restart leaves the result unchanged. The demo uses fictional data and sends nothing.
+
+[Order a reminder queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Include one fictional approval event showing the selected quote and the other option IDs. You control hosting and delivery.
+
 ## Three quotes for one customer. How many reminders today?
 
 **Just one** with a 24-hour gap. The office sent three estimates to the same customer an hour apart. Each first reminder is due 24 hours after its estimate. Here’s what the team sees when it checks the queue.
@@ -13,8 +28,6 @@
 | Dec 3, 09:00 | Q-903 | The full 24 hours have passed. |
 
 [Check the five rows](contact-gap.csv) or run `python3 -B demo.py --contact-gap`. Each quote column tracks the first reminder. The demo reopens the database at each check. It uses fictional quotes and sends no messages.
-
-[Order a queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send fictional CRM events, weekday hours, your time zone, closed dates and two delays. Choose elapsed or business hours. Specify a minimum gap per customer if you want one.
 
 ## Which reminder survives the holiday break?
 
@@ -181,6 +194,8 @@ The second command presents four timed scenes in about 21 seconds. Use a termina
 - A closed office can still receive replies and cancellations. Check the queue again during office hours. The report's `next_due_utc` is the original due time, which may fall outside the window. Waiting never extends a quote or resets a reminder's age.
 - An `issued` event can include `expires_at`, a timezone-aware datetime with whole-second precision. Both the due time and the actual check must be strictly before expiry. An expired quote needs no separate closing event. Use a new quote ID to change the deadline. Without a deadline, the original schedule applies.
 - A reply or booking stops pending previews for that quote, even if the stop arrives before the quote. An opt-out also blocks future quotes for that customer in the same office.
+- For mutually exclusive options, call `store.record("A", "approve", "accepted", "C1", "Q-102", at=now, alternatives=["Q-101", "Q-103"])`. Only `accepted` and `booked` can include alternatives. Use stable IDs from the same office and customer. The CRM must identify the alternatives. An omitted quote keeps its own schedule.
+- A named option stays stopped even if its issue event arrives later. The report shows `other_selected` when this was its first stop. It retains earlier stop reasons and preview history. A retry may reorder the same IDs. A changed list on the same event, a known different customer or a conflicting selection rejects the entire event. Review the source data before retrying. The booking report still counts each issued quote separately.
 - Call `store.pause("A", "Q-501", "price-1", at=now)` on an open quote before the queue picks it up. During the pause the report shows `paused` with a blank next due time. The quote stays off the staff review list. An existing preview cannot be recalled.
 - Call `store.resume("A", "Q-501", "price-1", at=now)` to end that pause. Uncollected reminders due at or before that moment are cancelled. Future reminders keep their original times. Each quote can have one active pause. Use a fresh pause ID each time so a delayed retry cannot end the next pause.
 - The queue stops on `accepted`, `declined`, `changes_requested`, a manual `closed` event or a `staff_contact` event such as a logged call. The event log keeps the exact reason. Use a new quote ID and explicit permission for a revised offer.

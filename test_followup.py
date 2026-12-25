@@ -15,6 +15,7 @@ from demo import (
     decisions,
     expiry,
     holidays,
+    options,
     pause_demo,
     review,
     scenes,
@@ -56,6 +57,144 @@ class FollowUpTests(unittest.TestCase):
         folder = TemporaryDirectory(dir=Path(__file__).resolve().parent)
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "test.db"
+
+    def test_options_sample_stops_three_quotes_and_leaves_service_alone(self):
+        with redirect_stdout(StringIO()) as out:
+            options(self.path)
+        self.assertEqual(
+            out.getvalue(), Path(__file__).with_name("options.csv").read_text()
+        )
+        rows = list(csv.DictReader(StringIO(out.getvalue())))
+        self.assertEqual(
+            [r["follow_up"] for r in rows],
+            ["other_selected", "accepted", "other_selected", "open"],
+        )
+        with Ledger(self.path) as s:
+            self.assertEqual(
+                s.counts("A"), {"cancelled": 6, "previewed": 1, "pending": 1}
+            )
+            self.assertEqual(s.preview_due("A", at=later(72)), [("Q-104", 2)])
+
+    def test_option_retry_checks_the_exact_set_and_preserves_earlier_reasons(self):
+        with Ledger(self.path) as s:
+            for q in ("q1", "q2", "q3"):
+                issue(s, event=q, quote=q)
+            s.record("A", "reply", "replied", "p1", "q1", at=later(1))
+            s.record("A", "decline", "declined", "p1", "q3", at=later(1))
+            event = ("A", "decision", "accepted", "p1", "q1")
+            r = s.record(*event, at=later(2), alternatives=["q2", "q3"])
+            self.assertEqual(r, Result("accepted", 2))
+        with Ledger(self.path) as s:
+            self.assertEqual(
+                s.record(*event, at=later(3), alternatives=("q3", "q2")),
+                Result("duplicate"),
+            )
+            for changed in ([], ["q2"], ["q2", "q4"]):
+                with self.assertRaises(Conflict):
+                    s.record(*event, at=later(4), alternatives=changed)
+            s.record("A", "late", "replied", "p1", "q2", at=later(5))
+            self.assertEqual(
+                [r[2] for r in s.report_rows("A", at=later(6))],
+                ["replied", "other_selected", "declined"],
+            )
+
+    def test_options_wrong_customer_rolls_back_all_changes(self):
+        with Ledger(self.path) as s:
+            issue(s)
+            issue(s, event="e2", quote="q2")
+            issue(s, event="e3", quote="q3", customer="p2")
+            event = ("A", "choice", "accepted", "p1", "q1")
+            with self.assertRaises(Conflict):
+                s.record(*event, at=later(1), alternatives=["q2", "q3"])
+            self.assertEqual(s.counts("A"), {"pending": 6})
+            self.assertEqual(
+                s.record(*event, at=later(2), alternatives=["q2"]),
+                Result("accepted", 4),
+            )
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q3", 1)])
+
+    def test_options_early_booking_keeps_late_issues_stopped_in_only_one_office(self):
+        with Ledger(self.path) as s:
+            s.record("A", "b", "booked", "p1", "q1", at=T, alternatives=["q2"])
+            for q in ("q1", "q2"):
+                self.assertEqual(
+                    issue(s, event=q, quote=q, at=later(1)), Result("existing")
+                )
+                issue(s, org="B", event=q, quote=q, at=later(1))
+            with self.assertRaises(Conflict):
+                issue(s, event="e3", quote="q2", customer="p2", at=later(2))
+            self.assertEqual(s.preview_due("A", at=later(25)), [])
+            self.assertEqual(s.preview_due("B", at=later(25)), [("q1", 1), ("q2", 1)])
+            out = StringIO()
+            s.write_booking_rate("A", out, start=T, end=later(24), at=later(25))
+            self.assertEqual(
+                next(csv.DictReader(StringIO(out.getvalue())))["booked"], "1"
+            )
+
+    def test_options_stop_a_paused_quote_but_cannot_recall_a_preview(self):
+        with Ledger(self.path) as s:
+            issue(s)
+            issue(s, event="e2", quote="q2")
+            s.pause("A", "q2", "check", at=later(10))
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q1", 1)])
+            r = s.record(
+                "A", "ok", "accepted", "p1", "q2", at=later(30), alternatives=["q1"]
+            )
+            self.assertEqual(r, Result("accepted", 3))
+            s.resume("A", "q2", "check", at=later(40))
+            self.assertEqual(s.preview_due("A", at=later(72)), [])
+            self.assertEqual(s.counts("A"), {"previewed": 1, "cancelled": 3})
+
+    def test_options_reject_ambiguous_requests_and_contradictory_winners(self):
+        with Ledger(self.path) as s:
+            issue(s)
+            for bad in (None, "q2", ["q2", "q2"], ["q1"], [""], ["q 2"]):
+                with self.assertRaises((TypeError, ValueError)):
+                    s.record("A", "ok", "accepted", "p1", "q1", at=T, alternatives=bad)
+            with self.assertRaises(ValueError):
+                s.record("A", "ok", "replied", "p1", "q1", at=T, alternatives=["q2"])
+            s.record("A", "ok", "accepted", "p1", "q1", at=T, alternatives=["q2"])
+            for winner, others in (("q2", []), ("q3", ["q1"]), ("q3", ["q2"])):
+                with self.assertRaises(Conflict):
+                    s.record(
+                        "A",
+                        "b",
+                        "booked",
+                        "p1",
+                        winner,
+                        at=later(1),
+                        alternatives=others,
+                    )
+            self.assertEqual(
+                s.record(
+                    "A", "b", "booked", "p1", "q1", at=later(1), alternatives=["q2"]
+                ),
+                Result("already_stopped"),
+            )
+            self.assertEqual(len(list(s.report_rows("A"))), 2)
+
+    def test_options_concurrent_approvals_have_only_one_winner(self):
+        with Ledger(self.path) as s:
+            issue(s)
+            issue(s, event="e2", quote="q2")
+
+        def choose(pair):
+            q, other = pair
+            with Ledger(self.path) as s:
+                try:
+                    return s.record(
+                        "A", q, "accepted", "p1", q, at=later(1), alternatives=[other]
+                    )
+                except Conflict:
+                    return "conflict"
+
+        with ThreadPoolExecutor(2) as workers:
+            decisions = list(workers.map(choose, [("q1", "q2"), ("q2", "q1")]))
+        self.assertCountEqual(decisions, [Result("accepted", 4), "conflict"])
+        with Ledger(self.path) as s:
+            self.assertCountEqual(
+                [r[2] for r in s.report_rows("A")], ["accepted", "other_selected"]
+            )
 
     def test_contact_gap_sample_with_reply_and_restart(self):
         with redirect_stdout(StringIO()) as output:

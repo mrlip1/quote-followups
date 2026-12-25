@@ -14,6 +14,35 @@ from followup import Ledger
 START = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
 
 
+def options(path):
+    """One customer, three repair options and a separate maintenance visit."""
+    with Ledger(path) as store:
+        for quote in ("Q-101", "Q-102", "Q-103", "Q-104"):
+            store.record("A", quote, "issued", "C1", quote, at=START, consent=True)
+        store.record(
+            "A",
+            "approve",
+            "accepted",
+            "C1",
+            "Q-102",
+            at=START + timedelta(hours=2),
+            alternatives=["Q-101", "Q-103"],
+        )
+    with Ledger(path) as store:
+        at = START + timedelta(days=1)
+        store.record(
+            "A",
+            "approve",
+            "accepted",
+            "C1",
+            "Q-102",
+            at=at,
+            alternatives=["Q-103", "Q-101"],
+        )
+        store.preview_due("A", at=at)
+        store.write_report("A", sys.stdout, at=at)
+
+
 def contact_gap(path):
     """Three estimates for one job. The customer replies about one while waiting."""
     quotes = ("Q-901", "Q-902", "Q-903")
@@ -479,6 +508,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument(
+        "--options",
+        action="store_true",
+        help="stop reminders for the other repair options after approval",
+    )
+    modes.add_argument(
         "--contact-gap",
         action="store_true",
         help="space previews for three quotes to one customer 24 hours apart",
@@ -530,6 +564,8 @@ def main():
     with TemporaryDirectory(
         prefix="quotes-", dir=Path(__file__).resolve().parent
     ) as folder:
+        if args.options:
+            return options(Path(folder) / "demo.db")
         if args.contact_gap:
             return contact_gap(Path(folder) / "demo.db")
         if args.business_hours:
