@@ -1,5 +1,21 @@
 # Quote follow-ups
 
+## Two quotes, one customer. Which reminder is due tomorrow?
+
+**Only maintenance is ready.** The customer replied to the repair estimate. The maintenance estimate got an out-of-office reply. Both came from the same address.
+
+| Incoming email | Repair Q-301 | Maintenance Q-302 |
+|---|---|---|
+| Out of office | Keep both reminders | Keep both reminders |
+| Unrelated thread flagged for review | No change | No change |
+| Customer replies about the repair | Cancel both | No change |
+| Same reply after a restart | No change | No change |
+| Next morning | No preview | First preview ready |
+
+[See the five checks](replies.csv) or run `python3 -B demo.py --replies`. This example uses fictional events. It reads no inbox and sends no messages.
+
+[Order the queue for $250](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send a fictional example of how your CRM links a reply to a sent email and identifies human replies. You keep control of hosting and delivery.
+
 ## The customer chose one of three repair options. What’s still due?
 
 **Only the maintenance reminder.** The same customer also requested a service visit. They approved repair Q-102 two hours after receiving all four quotes.
@@ -12,8 +28,6 @@
 | Q-104 | Separate maintenance visit | First reminder ready |
 
 [Check the four rows](options.csv) or run `python3 -B demo.py --options`. The CRM names Q-101 and Q-103 as alternatives to Q-102. Six pending reminders stop together. A duplicate approval after a restart leaves the result unchanged. The demo uses fictional data and sends nothing.
-
-[Order a reminder queue for one business](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Include one fictional approval event showing the selected quote and the other option IDs. You control hosting and delivery.
 
 ## Three quotes for one customer. How many reminders today?
 
@@ -183,6 +197,15 @@ python3 -B -m unittest -v
 ```
 
 The second command presents four timed scenes in about 21 seconds. Use a terminal of at least 64 columns and 16 lines. Each run creates a private temporary database, reopens it twice and removes it at exit. To retain state in your own local test, open `Ledger(path)` with the same SQLite file each time.
+
+## Matching a reply to a quote
+
+Use this optional step when your CRM has email metadata. A reply event that already identifies the correct quote can still go straight to `store.record`.
+
+1. After issuing the quote, call `store.link_email("A", "C3", "Q-301", "<repair@office.example>")` for each email you send about it. Within one office a Message-ID can belong to just one quote. The queue stores a digest of the ID. It needs no email body, subject or address book.
+2. For a direct reply, call `store.email_reply("A", "reply-1", "C3", at=now, in_reply_to="<repair@office.example>", human_confirmed=True)`. The CRM must confirm both the customer and that a person replied. Match a single, exact Message-ID in angle brackets from the parsed In-Reply-To field. Sender address alone is insufficient.
+3. Pass the parsed `auto_submitted` value when available. The values `auto-replied` and `auto-generated` return `automatic` and leave the schedule intact. A missing header or `no` alone cannot confirm a human reply.
+4. An unconfirmed human reply, a different customer, multiple parents, an unknown Auto-Submitted keyword or an unmatched ID returns `review`. Have the CRM route these to staff before delivery. Neither `review` nor `automatic` writes a reply event or pauses the queue. For a manual hold use `store.pause`. Process opt-outs separately for the whole customer, regardless of thread.
 
 ## Rules used in this example
 

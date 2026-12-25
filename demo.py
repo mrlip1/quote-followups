@@ -14,6 +14,46 @@ from followup import Ledger
 START = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
 
 
+def replies(path):
+    """The same contact has a repair quote and a separate maintenance quote."""
+    repair = "<repair@office.example>"
+    service = "<maintenance@office.example>"
+    with Ledger(path) as store:
+        for quote, message in (("Q-301", repair), ("Q-302", service)):
+            store.record("A", quote, "issued", "C3", quote, at=START, consent=True)
+            store.link_email("A", "C3", quote, message)
+
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(("input", "result", "cancelled_now", "Q-301_first", "Q-302_first"))
+    for hour, (label, event, parent, flag, human) in enumerate(
+        [
+            ("Out of office", "vacation", service, "auto-replied", False),
+            ("Different thread", "other", "<other@office.example>", None, True),
+            ("Repair reply", "reply", repair, None, True),
+            ("Reply retry", "reply", repair, None, True),
+        ],
+        start=1,
+    ):
+        at = START + timedelta(hours=hour)
+        with Ledger(path) as store:
+            result = store.email_reply(
+                "A",
+                event,
+                "C3",
+                at=at,
+                in_reply_to=parent,
+                auto_submitted=flag,
+                human_confirmed=human,
+            )
+            first = [row[3] for row in store.report_rows("A", at=at)]
+            writer.writerow((label, result.status, result.affected, *first))
+    with Ledger(path) as store:
+        at = START + timedelta(days=1)
+        store.preview_due("A", at=at)
+        first = [row[3] for row in store.report_rows("A", at=at)]
+        writer.writerow(("Next morning", "preview", 0, *first))
+
+
 def options(path):
     """One customer, three repair options and a separate maintenance visit."""
     with Ledger(path) as store:
@@ -508,6 +548,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument(
+        "--replies",
+        action="store_true",
+        help="compare an automatic response, an unrelated email and a repair reply",
+    )
+    modes.add_argument(
         "--options",
         action="store_true",
         help="stop reminders for the other repair options after approval",
@@ -564,6 +609,8 @@ def main():
     with TemporaryDirectory(
         prefix="quotes-", dir=Path(__file__).resolve().parent
     ) as folder:
+        if args.replies:
+            return replies(Path(folder) / "demo.db")
         if args.options:
             return options(Path(folder) / "demo.db")
         if args.contact_gap:

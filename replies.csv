@@ -1,0 +1,6 @@
+input,result,cancelled_now,Q-301_first,Q-302_first
+Out of office,automatic,0,pending,pending
+Different thread,review,0,pending,pending
+Repair reply,replied,2,cancelled,pending
+Reply retry,duplicate,0,cancelled,pending
+Next morning,preview,0,cancelled,previewed

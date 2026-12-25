@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
+from hashlib import sha256
 from zoneinfo import ZoneInfo
 
 DAY = 86_400
@@ -45,6 +46,11 @@ CREATE TABLE IF NOT EXISTS quotes (
     org TEXT, quote TEXT, customer TEXT NOT NULL, state TEXT NOT NULL
         CHECK (state IN ('open', 'replied', 'booked', 'opted_out', 'no_consent')),
     PRIMARY KEY (org, quote)
+);
+CREATE TABLE IF NOT EXISTS sent_mail (
+    org TEXT NOT NULL, message_key BLOB NOT NULL, quote TEXT NOT NULL,
+    PRIMARY KEY (org, message_key),
+    FOREIGN KEY (org, quote) REFERENCES quotes(org, quote)
 );
 CREATE TABLE IF NOT EXISTS alternatives (
     org TEXT NOT NULL, event_id TEXT NOT NULL, quote TEXT NOT NULL,
@@ -94,6 +100,17 @@ class Result:
 def check_id(value, label):
     if not isinstance(value, str) or not ID.fullmatch(value):
         raise ValueError(f"A valid {label} ID is required")
+
+
+def message_key(value):
+    """Accept one simple, unfolded Message-ID. Never guess among multiple parents."""
+    if not isinstance(value, str) or len(value) > 998:
+        return None
+    if not re.fullmatch(r"<[^<>@\s]+@[^<>@\s]+>", value) or not (
+        value.isascii() and value.isprintable()
+    ):
+        return None
+    return sha256(value.encode("ascii")).digest()
 
 
 def timestamp(at):
@@ -412,6 +429,68 @@ class Ledger:
                WHERE org=? AND quote=? AND status='pending'""",
             (now, org, quote),
         ).rowcount
+
+    def link_email(self, org, customer, quote, message_id):
+        """Associate an outbound quote or reminder with its exact Message-ID."""
+        check_id(org, "organization")
+        check_id(customer, "customer")
+        check_id(quote, "quote")
+        key = message_key(message_id)
+        if key is None:
+            raise ValueError("One simple Message-ID in angle brackets is required")
+        with self._write() as sql:
+            if not sql(
+                """SELECT 1 FROM events
+                   WHERE org=? AND customer=? AND quote=? AND kind='issued'""",
+                (org, customer, quote),
+            ).fetchone():
+                raise Conflict("No issued quote for this customer and office")
+            old = sql(
+                "SELECT quote FROM sent_mail WHERE org=? AND message_key=?", (org, key)
+            ).fetchone()
+            if old:
+                if old[0] != quote:
+                    raise Conflict("Message-ID already belongs to another quote")
+                return Result("duplicate")
+            sql("INSERT INTO sent_mail VALUES (?,?,?)", (org, key, quote))
+            return Result("linked")
+
+    def email_reply(
+        self,
+        org,
+        event,
+        customer,
+        *,
+        at,
+        in_reply_to=None,
+        auto_submitted=None,
+        human_confirmed=False,
+    ):
+        """Route parsed CRM metadata. Only matched replies become ledger events."""
+        check_id(org, "organization")
+        check_id(event, "event")
+        check_id(customer, "customer")
+        timestamp(at)
+        if auto_submitted is not None:
+            if not isinstance(auto_submitted, str) or not auto_submitted.isprintable():
+                return Result("review")
+            keyword = auto_submitted.partition(";")[0].strip().lower()
+            if keyword in ("auto-replied", "auto-generated"):
+                return Result("automatic")
+            if keyword != "no":
+                return Result("review")
+        key = message_key(in_reply_to)
+        if human_confirmed is not True or key is None:
+            return Result("review")
+        # Both the message binding and the customer of a quote are immutable.
+        row = self.db.execute(
+            """SELECT quote FROM sent_mail JOIN quotes USING (org, quote)
+               WHERE org=? AND message_key=? AND customer=?""",
+            (org, key, customer),
+        ).fetchone()
+        if not row:
+            return Result("review")
+        return self.record(org, event, "replied", customer, row[0], at=at)
 
     def pause(self, org, quote, pause_id, *, at):
         """Hold one open quote during a staff review. Each pause needs a new ID."""

@@ -17,6 +17,7 @@ from demo import (
     holidays,
     options,
     pause_demo,
+    replies,
     review,
     scenes,
     weekend,
@@ -57,6 +58,184 @@ class FollowUpTests(unittest.TestCase):
         folder = TemporaryDirectory(dir=Path(__file__).resolve().parent)
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "test.db"
+
+    def test_replies_csv_and_final_queue(self):
+        with redirect_stdout(StringIO()) as out:
+            replies(self.path)
+        self.assertEqual(
+            out.getvalue(), Path(__file__).with_name("replies.csv").read_text()
+        )
+        rows = list(csv.DictReader(StringIO(out.getvalue())))
+        self.assertEqual(
+            [r["result"] for r in rows],
+            ["automatic", "review", "replied", "duplicate", "preview"],
+        )
+        self.assertEqual([r["cancelled_now"] for r in rows], list("00200"))
+        with Ledger(self.path) as s:
+            self.assertEqual(
+                s.counts("A"), {"cancelled": 2, "previewed": 1, "pending": 1}
+            )
+            self.assertEqual(s.preview_due("A", at=later(72)), [("Q-302", 2)])
+
+    def test_auto_submitted_overrides_human_flag_without_stopping_quote(self):
+        msg = "<estimate@office.example>"
+        with Ledger(self.path) as s:
+            issue(s)
+            s.link_email("A", "p1", "q1", msg)
+            for i, flag in enumerate(("Auto-Replied; owner=office", "auto-generated")):
+                self.assertEqual(
+                    s.email_reply(
+                        "A",
+                        f"auto{i}",
+                        "p1",
+                        at=later(1),
+                        in_reply_to=msg,
+                        auto_submitted=flag,
+                        human_confirmed=True,
+                    ),
+                    Result("automatic"),
+                )
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q1", 1)])
+            s.link_email("A", "p1", "q1", "<reminder@office.example>")
+            self.assertEqual(
+                s.email_reply(
+                    "A",
+                    "real",
+                    "p1",
+                    at=later(25),
+                    in_reply_to="<reminder@office.example>",
+                    auto_submitted="No",
+                    human_confirmed=True,
+                ),
+                Result("replied", 1),
+            )
+            self.assertEqual(s.counts("A"), {"previewed": 1, "cancelled": 1})
+
+    def test_email_unknown_or_ambiguous_requires_review(self):
+        msg = "<Quote@office.example>"
+        with Ledger(self.path) as s:
+            issue(s)
+            s.link_email("A", "p1", "q1", msg)
+            for parent, flag, human in (
+                (msg, "no", False),
+                (msg, None, "true"),
+                (msg, None, 1),
+                (msg, "x-other", True),
+                (msg, "no\r\n", True),
+                (msg, ["no", "auto-replied"], True),
+                (msg, "", True),
+                (None, None, True),
+                (msg.lower(), None, True),
+                (msg + " <second@office.example>", None, True),
+            ):
+                with self.subTest(parent=parent, flag=flag, human=human):
+                    self.assertEqual(
+                        s.email_reply(
+                            "A",
+                            "review",
+                            "p1",
+                            at=later(1),
+                            in_reply_to=parent,
+                            auto_submitted=flag,
+                            human_confirmed=human,
+                        ),
+                        Result("review"),
+                    )
+            self.assertEqual(s.counts("A"), {"pending": 2})
+
+    def test_email_is_scoped_to_office_and_customer(self):
+        msg = "<one@office.example>"
+        with Ledger(self.path) as s:
+            issue(s)
+            issue(s, org="B", quote="q2")
+            s.link_email("A", "p1", "q1", msg)
+            for office, customer in (("B", "p1"), ("A", "p2")):
+                self.assertEqual(
+                    s.email_reply(
+                        office,
+                        "answer",
+                        customer,
+                        at=later(1),
+                        in_reply_to=msg,
+                        human_confirmed=True,
+                    ),
+                    Result("review"),
+                )
+            s.link_email("B", "p1", "q2", msg)
+            self.assertEqual(
+                s.email_reply(
+                    "B",
+                    "answer",
+                    "p1",
+                    at=later(2),
+                    in_reply_to=msg,
+                    human_confirmed=True,
+                ),
+                Result("replied", 2),
+            )
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q1", 1)])
+            self.assertEqual(s.preview_due("B", at=later(24)), [])
+
+    def test_email_link_is_immutable_and_requires_issued_quote(self):
+        msg = "<private-token@office.example>"
+        with Ledger(self.path) as s:
+            issue(s)
+            issue(s, event="e2", quote="q2")
+            s.record("A", "early", "replied", "p1", "q3", at=T)
+            for customer, quote in (("p2", "q1"), ("p1", "q3"), ("p1", "missing")):
+                with self.assertRaises(Conflict):
+                    s.link_email("A", customer, quote, msg)
+            for invalid in (
+                "",
+                "no-brackets",
+                "<a b@c>",
+                "<a@b>\n",
+                msg * 2,
+                "<a@b@c>",
+            ):
+                with self.assertRaises(ValueError):
+                    s.link_email("A", "p1", "q1", invalid)
+            self.assertEqual(s.link_email("A", "p1", "q1", msg), Result("linked"))
+        self.assertNotIn(msg.encode(), self.path.read_bytes())
+        with Ledger(self.path) as s:
+            self.assertEqual(s.link_email("A", "p1", "q1", msg), Result("duplicate"))
+            with self.assertRaises(Conflict):
+                s.link_email("A", "p1", "q2", msg)
+            other = "<other@office.example>"
+            s.link_email("A", "p1", "q2", other)
+            s.email_reply(
+                "A", "answer", "p1", at=later(2), in_reply_to=msg, human_confirmed=True
+            )
+            with self.assertRaises(Conflict):
+                s.email_reply(
+                    "A",
+                    "answer",
+                    "p1",
+                    at=later(3),
+                    in_reply_to=other,
+                    human_confirmed=True,
+                )
+            self.assertEqual(s.preview_due("A", at=later(24)), [("q2", 1)])
+
+    def test_linked_reply_never_reopens_or_overwrites_an_earlier_stop(self):
+        msg = "<repair@office.example>"
+        with Ledger(self.path) as s:
+            issue(s)
+            s.link_email("A", "p1", "q1", msg)
+            s.record("A", "choice", "opted_out", "p1", at=later(1))
+            self.assertEqual(
+                s.email_reply(
+                    "A",
+                    "answer",
+                    "p1",
+                    at=later(2),
+                    in_reply_to=msg,
+                    human_confirmed=True,
+                ),
+                Result("already_stopped"),
+            )
+            self.assertEqual(next(s.report_rows("A", at=later(24)))[2], "opted_out")
+            self.assertEqual(s.preview_due("A", at=later(72)), [])
 
     def test_options_sample_stops_three_quotes_and_leaves_service_alone(self):
         with redirect_stdout(StringIO()) as out:
