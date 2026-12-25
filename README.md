@@ -1,5 +1,19 @@
 # Quote follow-ups
 
+## Six quotes went out. Who needs to follow up?
+
+**Sam has one quote to check. Lee, the manager, has two.** One customer replied, a rep called another and the third offer expired. Those three are off the list.
+
+| Quote | Reviewer | Why it’s on their list |
+|---|---|---|
+| Q-400 | Lee | The queue missed the final reminder. Jo’s 24-hour review window just ended. |
+| Q-401 | Sam | A day has passed since the second preview. Sam owns this estimate and there’s no reply on record. |
+| Q-405 | Lee | No one is assigned in this office. Pat handles the same number at a different branch. |
+
+[Open the three-row CSV](handoff.csv) or run `python3 -B demo.py --handoff`. Each quote has one reviewer. A logged call removes it from the next report. These are fictional records. The demo sends no messages.
+
+[Order the queue for $250](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Share a fictional CRM event and your timing rules. For staff reviews, include sample staff IDs and when a manager should step in. You control hosting and delivery.
+
 ## Two quotes, one customer. Which reminder is due tomorrow?
 
 **Only maintenance is ready.** The customer replied to the repair estimate. The maintenance estimate got an out-of-office reply. Both came from the same address.
@@ -13,8 +27,6 @@
 | Next morning | No preview | First preview ready |
 
 [See the five checks](replies.csv) or run `python3 -B demo.py --replies`. This example uses fictional events. It reads no inbox and sends no messages.
-
-[Order the queue for $250](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Send a fictional example of how your CRM links a reply to a sent email and identifies human replies. You keep control of hosting and delivery.
 
 ## The customer chose one of three repair options. What’s still due?
 
@@ -208,6 +220,22 @@ Use this optional step when your CRM has email metadata. A reply event that alre
 2. For a direct reply, call `store.email_reply("A", "reply-1", "C3", at=now, in_reply_to="<repair@office.example>", human_confirmed=True)`. The CRM must confirm both the customer and that a person replied. Match a single, exact Message-ID in angle brackets from the parsed In-Reply-To field. Sender address alone is insufficient.
 3. Pass the parsed `auto_submitted` value when available. The values `auto-replied` and `auto-generated` return `automatic` and leave the schedule intact. A missing header or `no` alone cannot confirm a human reply.
 4. An unconfirmed human reply, a different customer, multiple parents, an unknown Auto-Submitted keyword or an unmatched ID returns `review`. Have the CRM route these to staff before delivery. Neither `review` nor `automatic` writes a reply event or pauses the queue. For a manual hold use `store.pause`. Process opt-outs separately for the whole customer, regardless of thread.
+
+## Assigning staff reviews
+
+After a queue check, use a current CRM roster of office, quote, customer and staff IDs. Pass the manager for the office you are exporting.
+
+```python
+store.write_handoff(
+    "A", stream, at=now,
+    assignments=[("A", "Q-401", "C401", "Sam")],
+    manager="Lee", escalate_hours=24,
+)
+```
+
+The CSV covers the same quotes as `write_review`. Keep the full file internal. Use `reviewer` to select each person’s rows. The `assigned_to` column shows the matching CRM owner even after escalation. A missing match on office, quote and customer sends the review to the manager immediately. Conflicting assignments for one quote in the office stop the export before it writes a header.
+
+The clock starts at `review_from_utc`. At the limit the manager takes over. Choose 1 to 8,760 elapsed hours. A reassignment or a pause does not restart the clock. Each export reads the roster you supply and leaves the queue untouched. Refresh it before acting on a saved report.
 
 ## Rules used in this example
 

@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 DAY = 86_400
 DELAYS = (DAY, 3 * DAY)
 DECISIONS = ("accepted", "declined", "changes_requested", "closed", "staff_contact")
+REVIEW_COLUMNS = ("quote", "customer", "reason", "review_from_utc")
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}")
 
 SCHEMA = """
@@ -710,13 +711,11 @@ class Ledger:
         ]
         writer.writerow((*times, issued, booked, percent))
 
-    def write_review(self, org, stream, *, at):
-        """List open quotes for staff inspection. Only a queue check can mark a miss."""
+    def _review_rows(self, org, now):
         check_id(org, "organization")
-        now = timestamp(at)
         # Use the actual pickup, even if the queue was closed at the due time.
         # An expired reminder is a missed check, distinct from an expired quote.
-        rows = self.db.execute(
+        return self.db.execute(
             """WITH review AS (
                    SELECT q.quote, q.customer,
                           CASE r.status WHEN 'expired' THEN 'missed_final'
@@ -732,13 +731,51 @@ class Ledger:
                      AND (d.expires_at IS NULL OR d.expires_at>:now)
                )
                SELECT quote, customer, reason,
-                      strftime('%Y-%m-%dT%H:%M:%SZ', ready, 'unixepoch')
+                      strftime('%Y-%m-%dT%H:%M:%SZ', ready, 'unixepoch'), ready
                FROM review WHERE ready<=:now ORDER BY ready, quote""",
             {"org": org, "now": now, "day": DAY},
         )
+
+    def write_review(self, org, stream, *, at):
+        """List open quotes for staff inspection. Only a queue check can mark a miss."""
+        rows = self._review_rows(org, timestamp(at))
         writer = csv.writer(stream, lineterminator="\n")
-        writer.writerow(("quote", "customer", "reason", "review_from_utc"))
-        writer.writerows(rows)
+        writer.writerow(REVIEW_COLUMNS)
+        writer.writerows(row[:4] for row in rows)
+
+    def write_handoff(self, org, stream, *, at, assignments, manager, escalate_hours=24):
+        """Use the current CRM roster to name one reviewer per open item."""
+        check_id(manager, "manager")
+        if type(escalate_hours) is not int or not 1 <= escalate_hours <= 8760:
+            raise ValueError("Use 1 to 8760 whole hours before escalation")
+        now = timestamp(at)
+        owners = {}
+        for entry in assignments:
+            if not isinstance(entry, (tuple, list)) or len(entry) != 4:
+                raise ValueError("Expected office, quote, customer and staff IDs")
+            office, quote, customer, staff = entry
+            check_id(office, "organization")
+            if office != org:
+                continue
+            check_id(quote, "quote")
+            check_id(customer, "customer")
+            check_id(staff, "staff")
+            if owners.setdefault(quote, (customer, staff)) != (customer, staff):
+                raise Conflict("Conflicting CRM assignments for one quote")
+
+        rows = self._review_rows(org, now)
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow((*REVIEW_COLUMNS, "assigned_to", "reviewer", "route"))
+        for quote, customer, reason, ready_utc, ready in rows:
+            client, owner = owners.get(quote, (None, None))
+            if client != customer:
+                owner = None
+                reviewer, route = manager, "unassigned"
+            elif now - ready >= escalate_hours * 3600:
+                reviewer, route = manager, "overdue"
+            else:
+                reviewer, route = owner, "assigned"
+            writer.writerow((quote, customer, reason, ready_utc, owner, reviewer, route))
 
     def counts(self, org):
         check_id(org, "organization")

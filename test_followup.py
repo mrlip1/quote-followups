@@ -891,6 +891,101 @@ class FollowUpTests(unittest.TestCase):
             )
             self.assertEqual(s.preview_due("A", at=later(120)), [])
 
+    def test_handoff_example_matches_and_preserves_the_review_list(self):
+        with redirect_stdout(StringIO()) as output:
+            review(self.path, handoff=True)
+        self.assertEqual(
+            output.getvalue(), Path(__file__).with_name("handoff.csv").read_text()
+        )
+        rows = list(csv.DictReader(StringIO(output.getvalue())))
+        self.assertEqual(
+            [(r["quote"], r["reviewer"], r["route"]) for r in rows],
+            [
+                ("Q-400", "Lee", "overdue"),
+                ("Q-401", "Sam", "assigned"),
+                ("Q-405", "Lee", "unassigned"),
+            ],
+        )
+        with Ledger(self.path) as s:
+            plain = self.review_list(s, later(120))
+            self.assertEqual([{k: row[k] for k in plain[0]} for row in rows], plain)
+            self.assertEqual(s.preview_due("A", at=later(120)), [])
+
+    def handoff_list(self, store, at, *assignments, **options):
+        out = StringIO()
+        store.write_handoff(
+            "A", out, at=at, assignments=assignments, manager="lead", **options
+        )
+        return list(csv.DictReader(StringIO(out.getvalue())))
+
+    def test_reassignment_uses_current_roster_without_resetting_escalation(self):
+        old = ("A", "q1", "p1", "old")
+        new = ("A", "q1", "p1", "new")
+        with Ledger(self.path) as s:
+            issue(s)
+            s.preview_due("A", at=later(24))
+            s.preview_due("A", at=later(78))
+            self.assertEqual(self.handoff_list(s, later(101), old), [])
+            (first,) = self.handoff_list(s, later(102), old, old)
+            self.assertEqual(first["reviewer"], "old")
+        with Ledger(self.path) as s:
+            changes = s.db.total_changes
+            deadline = later(105)
+            (before,) = self.handoff_list(
+                s, deadline - timedelta(seconds=1), new, escalate_hours=3
+            )
+            self.assertEqual(before["reviewer"], "new")
+            (after,) = self.handoff_list(s, deadline, new, escalate_hours=3)
+            self.assertEqual(after["assigned_to"], "new")
+            self.assertEqual(after["reviewer"], "lead")
+            self.assertEqual(after["route"], "overdue")
+            self.assertEqual(after["review_from_utc"], first["review_from_utc"])
+            self.assertEqual(s.db.total_changes, changes)
+            s.record("A", "call", "staff_contact", "p1", "q1", at=deadline)
+            self.assertEqual(self.handoff_list(s, deadline, new), [])
+
+    def test_handoff_never_guesses_by_customer_or_quote_number_alone(self):
+        with Ledger(self.path) as s:
+            for org in "AB":
+                issue(s, org=org)
+                s.preview_due(org, at=later(96))
+            for roster in [
+                [],
+                [("A", "q1", "another", "wrong")],
+                [("B", "q1", "p1", "wrong")],
+                [("A", "q2", "p1", "wrong")],
+            ]:
+                (row,) = self.handoff_list(s, later(96), *roster)
+                self.assertEqual(row["assigned_to"], "")
+                self.assertEqual(row["route"], "unassigned")
+                self.assertEqual(row["reviewer"], "lead")
+            s.pause("A", "q1", "check", at=later(97))
+            self.assertEqual(self.handoff_list(s, later(120)), [])
+
+    def test_invalid_handoff_inputs_fail_before_writing(self):
+        entry = ("A", "q1", "p1", "Jo")
+        with Ledger(self.path) as s:
+            issue(s)
+            s.preview_due("A", at=later(96))
+            for bad in [
+                ("A", "q1", "p1", "Sam"),
+                ("A", "q1", "p2", "Jo"),
+                ("A", "q1", "p1", "=bad"),
+                ("A", "q1", "p1"),
+                "abcd",
+            ]:
+                out = StringIO()
+                with self.assertRaises(ValueError):
+                    s.write_handoff(
+                        "A", out, at=later(97), assignments=[entry, bad], manager="M"
+                    )
+                self.assertEqual(out.getvalue(), "")
+            for delay in (0, -1, 8761, True, 1.25, "24"):
+                with self.assertRaises(ValueError):
+                    self.handoff_list(s, later(97), entry, escalate_hours=delay)
+            with self.assertRaises(ValueError):
+                s.write_handoff("A", StringIO(), at=T, assignments=[], manager="")
+
     def test_review_waits_a_day_from_actual_pickup_and_honors_quote_expiry(self):
         with Ledger(self.path) as s:
             issue(s, expires_at=later(115))

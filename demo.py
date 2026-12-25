@@ -253,15 +253,15 @@ def pause_demo(path):
                 writer.writerow((hour, quote, state, first, second, due))
 
 
-def review(path):
-    """One missed check and one unanswered quote need different follow-ups."""
+def review(path, *, handoff=False):
+    """Replay a late queue check and optionally assign the remaining work."""
     next_day = START + timedelta(days=1)
     restart = START + timedelta(days=4)
     check = restart + timedelta(days=1)
     with Ledger(path) as store:
         store.record("A", "i400", "issued", "C400", "Q-400", at=START, consent=True)
         store.preview_due("A", at=next_day)
-        for n in range(401, 405):
+        for n in range(401, 406 if handoff else 405):
             store.record(
                 "A",
                 f"i{n}",
@@ -288,7 +288,20 @@ def review(path):
             at=restart + timedelta(hours=2),
         )
     with Ledger(path) as store:
-        store.write_review("A", sys.stdout, at=check)
+        if handoff:
+            store.write_handoff(
+                "A",
+                sys.stdout,
+                at=check,
+                assignments=[
+                    ("A", "Q-400", "C400", "Jo"),
+                    ("A", "Q-401", "C401", "Sam"),
+                    ("B", "Q-405", "C405", "Pat"),
+                ],
+                manager="Lee",
+            )
+        else:
+            store.write_review("A", sys.stdout, at=check)
 
 
 def weekend(path):
@@ -585,6 +598,9 @@ def main():
         "--review", action="store_true", help="list open quotes for staff review as CSV"
     )
     modes.add_argument(
+        "--handoff", action="store_true", help="assign one reviewer per open quote as CSV"
+    )
+    modes.add_argument(
         "--pause",
         action="store_true",
         help="show a price check and a reply during a pause",
@@ -623,8 +639,8 @@ def main():
             return bookings(Path(folder) / "demo.db")
         if args.pause:
             return pause_demo(Path(folder) / "demo.db")
-        if args.review:
-            return review(Path(folder) / "demo.db")
+        if args.review or args.handoff:
+            return review(Path(folder) / "demo.db", handoff=args.handoff)
         if args.weekend:
             return weekend(Path(folder) / "demo.db")
         if args.expiry:
