@@ -1,20 +1,21 @@
-# What if a customer picks a full day?
+# Can I stop after two bookings on Saturday?
 
-**Offer the next time that fits.** On Sunday, a 50-minute portrait fits at 13:00. A 100-minute session for two would run into the 14:00 booking. The first opening for two is Monday at 13:00.
+**Yes, even if there are still hours free.** A solo portrait at 13:00 fills the second and last Saturday spot. Switch to a portrait for two. The studio has two free hours at 14:00, but both services share the same daily limit. The calendar offers Monday at 13:00.
 
-[<img src="no-slot-390.png" width="300" alt="Sunday has no room for two people. The calendar offers Monday at 13:00.">](no-slot-390.png) [<img src="receipt-390.png" width="300" alt="The customer sees a 14:40 finish. Staff see cleanup until 15:00.">](receipt-390.png)
+[<img src="limit-390.png" width="300" alt="Saturday has reached its two-session limit. The calendar offers Monday at 13:00.">](limit-390.png) [<img src="receipt-390.png" width="300" alt="The customer sees a 14:40 finish. Staff see cleanup until 15:00.">](receipt-390.png)
 
-[Order a mobile booking page with Telegram alerts for $200](https://promotedby.ai/marketplace/a-booking-page-and-telegram-alerts-for-one-local-fs4s). Send your hours, time zone, service prices, durations and cleanup times. Use fictional customer details.
+[Order a mobile booking page with Telegram alerts for $200](https://promotedby.ai/marketplace/a-booking-page-and-telegram-alerts-for-one-local-fs4s). Send your hours, time zone, daily limits, service prices, durations and cleanup times. Use fictional customer details.
 
 ## Try the three-day calendar
 
 Save [studio.html](https://raw.githubusercontent.com/mrlip1/quote-followups/main/booking/studio.html) and open it in a browser. The demo works offline with fictional appointments. Each new booking lasts until you reload the page. No account, contact details, payment or messages are involved.
 
-1. Choose **Two people**, then **Sun 17**. There are no two-hour openings for a 100-minute visit and 20 minutes of cleanup.
-2. Select **Try Mon 18 Jan at 13:00**. Check the time and $145 price, then select **Confirm demo booking**. The customer finishes at 14:40. The Telegram preview shows staff when cleanup ends.
-3. Select **Check remaining times**, then **One person**. Only 11:00 and 15:00 fit on Monday. The 50-minute visit leaves ten minutes for cleanup.
+1. Leave **One person** and **Sat 16** selected. Confirm 13:00, then choose **Check remaining times**. Saturday has reached its limit of two visits. The next solo opening is Sunday at 10:00.
+2. Choose **Two people**. [Sunday has room for one more booking](no-slot-390.png), but no gap fits a 100-minute visit and 20 minutes of cleanup.
+3. Select **Try Mon 18 Jan at 13:00**. Check the time and $145 price, then select **Confirm demo booking**. The customer finishes at 14:40. The Telegram preview shows staff when cleanup ends.
+4. Select **Check remaining times**, then **One person**. Monday has one booking left. Choose either 11:00 or 15:00. Confirm one and both options close.
 
-The studio opens from 10:00 to 16:00 London time, with lunch from noon to 13:00. These are the available hourly starts before any new bookings.
+The studio opens from 10:00 to 16:00 London time, with lunch from noon to 13:00. Saturday allows two visits, Sunday and Monday three each. The table shows the choices before you book.
 
 | January 2027 | One person | Two people |
 |---|---|---|
@@ -23,6 +24,12 @@ The studio opens from 10:00 to 16:00 London time, with lunch from noon to 13:00.
 | Mon 18 | 11:00, 13:00, 14:00, 15:00 | 13:00, 14:00 |
 
 I checked all 36 choices against the [SQLite calendar](slots.py), using one database per test. The browser demo runs in one tab. The Python tests below cover simultaneous requests.
+
+## What happens if two people take different times for the last booking?
+
+Only one gets a confirmation. The calendar checks the count and saves the visit in the same transaction. Each booking uses one place, including a session for two. Lunch and cleanup use time without adding a visit.
+
+Run `python3 -B booking/slots.py --limit` to replay Saturday. Moving the 11:00 visit to 10:00 keeps the count at two. Cancelling that visit frees a place for a 14:00 portrait for two. The [test for simultaneous requests](../test_booking.py) uses separate database connections for a 10:00 solo visit and a 13:00 double session.
 
 ## Can customers see every time on a phone?
 
@@ -122,12 +129,15 @@ Run these commands from the repository root with Python 3.10 or later. No accoun
 python3 -B booking/slots.py
 python3 -B booking/slots.py --buffer
 python3 -B booking/slots.py --blocks
+python3 -B booking/slots.py --limit
 python3 -B -m unittest -v test_booking
 ```
 
 [The example](slots.py) starts two workers together, each using a separate connection to the same temporary SQLite file. A writer takes the lock before checking availability. A separate read checks which booking was actually saved. Either customer can win.
 
 Set cleanup time when you book. For example, `reserve(path, "A", 600, 650, buffer=10)` keeps the customer’s end time at 10:50 and blocks the room through 10:59. A cancellation frees both intervals. Visits booked before this option was added keep a zero-minute buffer.
+
+Run `initialize(path)` on an existing demo database before using the new code. Each database holds one day. It starts without a limit. Set `set_daily_limit(path, 2)` for two appointments across all services, or pass `None` to lift the limit. A lower limit keeps existing visits and stops new ones until the active count falls below it.
 
 For a move, pass the original request ID, a fresh ID and the new start in minutes after midnight. The duration and cleanup time stay the same. Both must fit within the day. Retry a successful move with the same IDs and start. Use the replacement ID for any later change. The [tests](../test_booking.py) include competing moves, a simulated write failure and a retry after cancellation.
 
@@ -137,4 +147,4 @@ The Python example covers one calendar and one fictional day. It makes no networ
 
 ## What's included in the mobile booking page?
 
-Customers can book one of up to ten services, each with its own optional cleanup time. If a day is full, customers can jump to the first later opening in the booking window and confirm it. Your team can block and reopen time, view bookings and move or cancel visits. You get the source, setup instructions and tests for competing requests. You control hosting and add the Telegram bot token on your server.
+Customers can book one of up to ten services, each with its own optional cleanup time. Set a shared booking limit for each day. If a day is full, customers can jump to the first later opening in the booking window and confirm it. Your team can block and reopen time, view bookings and move or cancel visits. You get the source, setup instructions and tests for competing requests. You control hosting and add the Telegram bot token on your server.

@@ -142,6 +142,8 @@
     duo: {name: 'Two people', minutes: 100, cleanup: 20, price: 145}
   };
   const days = {16: 'Sat', 17: 'Sun', 18: 'Mon'};
+  const limits = {16: 2, 17: 3, 18: 3};
+  // Each entry represents one visit, including cleanup. Lunch is a separate block.
   const busy = {
     16: [[660, 720]],
     17: [[660, 720], [840, 900]],
@@ -152,8 +154,10 @@
   const service = () => services[$('#services :checked').value];
   const date = () => Number($('#days :checked').value);
   const startTime = input => Number(input.value) * 60;
+  const atLimit = day => busy[day].length >= limits[day];
 
   function available(day, start, session) {
+    if (atLimit(day)) return false;
     const end = start + session.minutes + session.cleanup;
     const blocks = [...busy[day], [720, 780]];
     return start >= 600 && end <= 960 && blocks.every(([a, b]) => end <= a || start >= b);
@@ -192,7 +196,8 @@
       $('#next').textContent = 'Try ' + days[next.day] + ' ' + next.day + ' Jan at ' + clock(startTime(next.slot));
     }
     $('output').textContent = choice ? choice.summary + ' · $' + choice.session.price
-      : soldOut ? 'Every demo time is booked.'
+      : soldOut ? 'All three days are full.'
+      : atLimit(date()) ? days[date()] + ' ' + date() + ' Jan is full · ' + limits[date()] + ' of ' + limits[date()] + ' sessions booked.'
       : full ? 'No ' + service().minutes + '-minute slot fits on ' + days[date()] + ' ' + date() + ' Jan.'
       : 'Choose an available start time.';
   }

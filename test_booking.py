@@ -15,8 +15,10 @@ from booking.slots import (
     replay,
     replay_blocks,
     replay_buffer,
+    replay_limit,
     reschedule,
     reserve,
+    set_daily_limit,
     simultaneous,
 )
 
@@ -56,6 +58,79 @@ class BookingTests(unittest.TestCase):
         for args in [("", 0, 1), ("A", 60, 60), ("B", -1, 5), ("C", 600, 1441)]:
             with self.assertRaises(ValueError):
                 reserve(self.path, *args)
+
+    def test_limit_is_shared_across_durations_and_survives_reopening(self):
+        set_daily_limit(self.path, 2)
+        self.assertEqual(block_time(self.path, "lunch", 720, 780), "blocked")
+        self.assertEqual(reserve(self.path, "A", 660, 710, buffer=10), "confirmed")
+        self.assertEqual(reserve(self.path, "B", 780, 830, buffer=10), "confirmed")
+        initialize(self.path)
+        self.assertEqual(reserve(self.path, "C", 840, 940, buffer=20), "daily limit")
+        self.assertEqual(reserve(self.path, "A", 660, 710, buffer=10), "already booked")
+        with self.assertRaises(ValueError):
+            reserve(self.path, "B", 840, 940)
+        self.assertEqual(reschedule(self.path, "A", "D", 600), "moved")
+        self.assertEqual(reschedule(self.path, "A", "D", 600), "already moved")
+        self.assertEqual(reserve(self.path, "C", 840, 940, buffer=20), "daily limit")
+        self.assertTrue(cancel(self.path, "D"))
+        self.assertEqual(reserve(self.path, "C", 840, 940, buffer=20), "confirmed")
+        self.assertEqual(reserve(self.path, "D", 600, 650, buffer=10), "cancelled")
+        self.assertEqual(self.active(), [("B", 780, 830), ("C", 840, 940)])
+
+    def test_lowering_or_removing_limit_preserves_visits_and_blocks(self):
+        reserve(self.path, "A", 540, 600)
+        reserve(self.path, "B", 600, 660)
+        block_time(self.path, "lunch", 720, 780)
+        set_daily_limit(self.path, 3)
+        set_daily_limit(self.path, 1)
+        self.assertEqual(self.active(), [("A", 540, 600), ("B", 600, 660)])
+        self.assertEqual(reserve(self.path, "C", 660, 720), "daily limit")
+        self.assertTrue(cancel(self.path, "B"))
+        self.assertEqual(reserve(self.path, "C", 660, 720), "daily limit")
+        set_daily_limit(self.path, None)
+        self.assertEqual(reserve(self.path, "C", 660, 720), "confirmed")
+        self.assertEqual(reserve(self.path, "D", 720, 780), "unavailable")
+
+    def test_invalid_limits_do_not_clear_an_existing_limit(self):
+        set_daily_limit(self.path, 1)
+        for value in (0, -1, True, False, 1.5, "2"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                set_daily_limit(self.path, value)
+        reserve(self.path, "A", 600, 660)
+        self.assertEqual(reserve(self.path, "B", 660, 720), "daily limit")
+
+    def test_different_slots_compete_for_the_last_visit(self):
+        set_daily_limit(self.path, 2)
+        reserve(self.path, "existing", 660, 710, buffer=10)
+        barrier = Barrier(2, timeout=5)
+
+        def book(key, start, finish):
+            barrier.wait()
+            return reserve(self.path, key, start, finish)
+
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(book, ["A", "B"], [600, 780], [650, 880]))
+        self.assertCountEqual(results, ["confirmed", "daily limit"])
+        self.assertEqual(
+            {r[0] for r in self.active()},
+            {"existing", ["A", "B"][results.index("confirmed")]},
+        )
+
+    def test_limit_demo(self):
+        with redirect_stdout(StringIO()) as out:
+            replay_limit(self.path)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines), 6)
+        results = [
+            "confirmed",
+            "confirmed",
+            "daily limit",
+            "moved",
+            "daily limit",
+            "confirmed",
+        ]
+        for line, result in zip(lines, results, strict=True):
+            self.assertTrue(line.endswith(result))
 
     def test_buffer_blocks_both_sides_but_does_not_change_the_visit_length(self):
         self.assertEqual(reserve(self.path, "A", 600, 650, buffer=10), "confirmed")

@@ -37,6 +37,27 @@ def initialize(path):
                    released INTEGER NOT NULL DEFAULT 0
                )"""
         )
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS daily_limit (
+                   id INTEGER PRIMARY KEY CHECK (id = 1),
+                   max_visits INTEGER NOT NULL CHECK (max_visits > 0)
+               )"""
+        )
+
+
+def set_daily_limit(path, max_visits):
+    """Share one limit across services for this day. None removes the limit."""
+    if max_visits is not None and (type(max_visits) is not int or max_visits <= 0):
+        raise ValueError("Use a positive visit count or None")
+    with closing(sqlite3.connect(path)) as db, db:
+        if max_visits is None:
+            db.execute("DELETE FROM daily_limit")
+        else:
+            db.execute(
+                """INSERT INTO daily_limit VALUES (1, ?)
+                   ON CONFLICT(id) DO UPDATE SET max_visits=excluded.max_visits""",
+                (max_visits,),
+            )
 
 
 def _check_id(request):
@@ -117,6 +138,12 @@ def reserve(path, request, start, finish, *, buffer=0):
             if previous[:3] != (start, finish, buffer):
                 raise ValueError("This request ID already has different times")
             return "cancelled" if previous[3] else "already booked"
+        # Even non-overlapping visits can compete for the last booking of the day.
+        if db.execute(
+            """SELECT 1 FROM daily_limit
+               WHERE max_visits <= (SELECT COUNT(*) FROM visits WHERE cancelled=0)"""
+        ).fetchone():
+            return "daily limit"
         if _overlaps(db, start, finish + buffer):
             return "unavailable"
         db.execute(
@@ -231,6 +258,20 @@ def replay_buffer(path):
     print("12:30–13:00   Next possible visit          ", reserve(path, "E", 750, 780))
 
 
+def replay_limit(path):
+    initialize(path)
+    set_daily_limit(path, 2)
+    block_time(path, "lunch", 720, 780)
+    print("11:00   Existing session          ", reserve(path, "A", 660, 710, buffer=10))
+    print("13:00   One person                ", reserve(path, "B", 780, 830, buffer=10))
+    print("14:00   Two people                ", reserve(path, "C", 840, 940, buffer=20))
+    print("10:00   Move the 11:00 session    ", reschedule(path, "A", "D", 600))
+    print("14:00   After moving              ", reserve(path, "C", 840, 940, buffer=20))
+    if not cancel(path, "D"):
+        raise RuntimeError("Cancellation failed")
+    print("14:00   After cancelling          ", reserve(path, "C", 840, 940, buffer=20))
+
+
 def replay_blocks(path):
     initialize(path)
     print(
@@ -265,6 +306,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.set_defaults(run=replay)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--limit",
+        dest="run",
+        action="store_const",
+        const=replay_limit,
+        help="Limit total visits across services on one day",
+    )
     mode.add_argument(
         "--buffer",
         dest="run",
