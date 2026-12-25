@@ -1,0 +1,8 @@
+row,field,before,after,status,reason
+1,sku, 0042 ,0042,edited,Outer spaces removed
+1,sku,0042,0042,review,Repeated SKU
+4,sku,0042,0042,review,Repeated SKU
+4,price,,,review,Missing price
+5,sku,,,review,Missing SKU
+6,sku, S-21,S-21,edited,Outer spaces removed
+8,price,,19.00,edited,Price list row 4

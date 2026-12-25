@@ -13,6 +13,8 @@ The report groups all records that disagree on the same key. It names every fiel
 
 **Checking a sales export?** [See the two orders we held back](sales/). One date does not exist. Three bags at 7.05 came through as 21.14. Ask for the optional sales check at the same price.
 
+**Checking product variants?** [See why only one of two missing prices can be filled](catalog/). Keep every row and stop an automated import when a SKU needs review.
+
 **Comparing two exports?** [Check the price and stock changes for two shops](compare/). Both sell the same mug. Only one ran out.
 
 ## Where did each record go?

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none'">
+<title>SKU review</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f1e8;color:#122f29;font:16px/1.45 system-ui,sans-serif;
+font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+main{width:min(100%,970px);margin:auto;padding:clamp(16px,4vw,48px)}
+header,footer,.labels,article,.stats{display:flex;justify-content:space-between;gap:12px}
+header,.labels,.ref,footer,code{font:600 13px/1.45 ui-monospace,monospace}
+header{padding:14px 0;border-top:6px solid #103e34;letter-spacing:.06em}
+header span:first-child:before{content:"";display:inline-block;width:36px;height:14px;
+margin-right:10px;vertical-align:-2px;background:repeating-linear-gradient(90deg,#103e34 0 2px,
+transparent 2px 4px,#103e34 4px 5px,transparent 5px 7px,#103e34 7px 11px,transparent 11px 13px)}
+h1{font-size:clamp(1.95rem,4.6vw,3rem);letter-spacing:-.04em;line-height:1.12;margin:18px 0 12px}
+p{margin:0}.muted,footer,.ref{color:#4b625c}
+.stats{margin:24px 0 30px;border:1px solid #bac7ba;gap:1px;background:#bac7ba}
+.stats div{flex:1;padding:14px 18px;background:#fffef8;font-size:15px}
+.stats strong{display:block;font-size:28px;line-height:1.15}
+.stats div:first-child{background:#123f35;color:#fffef8}
+.stats .warn{background:#ffdfa8;color:#68320a}
+section{margin-bottom:26px}
+.labels{border-bottom:2px solid #153e34;padding:0 0 9px;letter-spacing:.06em}
+article{align-items:baseline;padding:14px 0;border-bottom:1px solid #bdcac4;break-inside:avoid}
+.ref{min-width:80px}
+code{white-space:pre-wrap;unicode-bidi:isolate;font-size:17px}
+article code{flex:1}
+.alerts{color:#8b310f;font-weight:640;text-align:right}
+.alerts span+span:before{content:" / ";color:#956e54}
+ins{font-weight:650;text-decoration:none;color:#00654e}
+footer{border-top:2px solid #123f35;padding-top:10px;flex-wrap:wrap;font-weight:500}
+aside{font-size:14px;margin:0 0 20px}
+@media(max-width:560px){
+header,.labels,footer{font-size:11px;letter-spacing:.02em}
+h1{margin-top:10px}.stats{margin:18px 0 24px}.stats div{font-size:13px;padding:10px}
+.stats strong{font-size:24px}article{flex-wrap:wrap;gap:3px 10px;padding:10px 0}
+.ref{min-width:64px}article code{min-width:0}.alerts{width:100%;text-align:left;font-size:15px}
+}
+</style></head>
+<body><main><header><span>CATALOG CHECK</span><span>NAZAEZD LAB</span></header>
+<h1>3 of 8 rows need review</h1><p class="muted">Resolve the flags before import. Every variant stays in its original row.</p>
+<div class="stats"><div><strong>8</strong>Rows kept</div>
+<div><strong>3</strong>Cell edits</div>
+<div class="warn"><strong>4</strong>Flags</div></div>
+<section><div class="labels"><span>CHECK THESE ROWS</span><span>SKU AFTER TRIMMING</span></div>
+<article><span class="ref">ROW 01</span><code>0042</code><div class="alerts"><span>Repeated SKU</span></div></article>
+<article><span class="ref">ROW 04</span><code>0042</code><div class="alerts"><span>Repeated SKU</span><span>Missing price</span></div></article>
+<article><span class="ref">ROW 05</span><code class="muted">—</code><div class="alerts"><span>Missing SKU</span></div></article>
+</section>
+<section><div class="labels"><span>OUTER SPACES REMOVED</span><span>· = SPACE</span></div>
+<article><span class="ref">ROW 01</span><code>·0042· → <ins>0042</ins></code></article>
+<article><span class="ref">ROW 06</span><code>·S-21 → <ins>S-21</ins></code></article>
+</section>
+<section><div class="labels"><span>PRICES FILLED</span><span>SOURCE</span></div>
+<article><span class="ref">ROW 08</span><code>19.00</code><span>Price list row 4</span></article>
+</section>
+<aside>Rows start at 1 after the header. Repeated SKUs match exactly after trimming. Zero counts as a price. Existing amounts are not validated. Import CSV fields as text with formulas disabled.</aside><footer><span>clean.csv</span><span>changes.csv</span></footer></main></body></html>
