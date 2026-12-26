@@ -25,4 +25,6 @@ The test checks the queue **once**, at `check_at`, after all events have arrived
 
 If an event fails validation, the command exits with code 2 and prints no CSV. Fix the input and run again. Keep the original export separate from any output file.
 
+Already have a queue in n8n or Make? [Compare one planned batch with this preview for 10 USDC](../import/reminders/). See which rows to hold and what your workflow missed.
+
 [Get the $250 integration](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc) for a webhook, your timing rules and a persistent queue. Supply one fictional sample per event type, your time zone and the two delays.

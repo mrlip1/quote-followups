@@ -1,0 +1,6 @@
+record,quote,customer,step,result,reason
+1,Q-501,C01,1,hold,replied
+2,Q-503,C02,1,hold,booked
+3,Q-504,C03,1,hold,opted_out
+4,Q-502,C01,2,hold,pending
+,Q-502,C01,1,missing,absent_from_batch

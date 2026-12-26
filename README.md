@@ -13,6 +13,8 @@
 
 The CRM delivered Q-502 twice, five minutes apart. The retry kept its original due time. Run `python3 -B preview.py events/sample.json` from this folder with Python 3.10+. This local test uses fictional data and sends nothing.
 
+[Check one reminder batch for 10 USDC](import/reminders/). See why all four planned rows are on hold and which reminder is missing.
+
 [Order a reminder queue for $250](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc) for one location. I’ll map one event format for your CRM, n8n or Make and deliver Python source, a webhook, reports, tests and setup instructions in five days. You control hosting, consent and message delivery. Share fictional events and your timing rules.
 
 ## Six quotes went out. Who needs to follow up?
