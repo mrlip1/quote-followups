@@ -1,0 +1,5 @@
+step,active_bookings,awaiting_confirmation,sheet_rows
+offline,1,1,0
+lost reply,1,1,1
+retry after restart,1,0,1
+second appointment,2,0,2

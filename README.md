@@ -178,7 +178,9 @@ The demo creates four fictional quotes, plans eight reminders and replays bookin
 
 Run `python3 -B demo.py --report` for the same snapshot, taken 27 hours after issue, after a restart and a repeated approval. Each row shows the first reason follow-ups stopped, or `open` if none did. The last column shows the earliest pending reminder. A preview stays local. Reading the report never sends a message or removes a reminder.
 
-For the booking step, [try a full Sunday](booking/). A portrait session for two won’t fit. The calendar offers Monday at 13:00. The customer sees a 14:40 finish, and the staff preview keeps the room closed for cleanup until 15:00.
+[What if Google Sheets is down when a customer books?](booking/) The calendar keeps the visit. A retry after a lost reply leaves one row in the simulated sheet. [Check the four steps](booking/recovery.csv).
+
+For the booking step, [try a full Sunday](booking/#try-the-three-day-calendar). A portrait session for two won’t fit. The calendar offers Monday at 13:00. The customer sees a 14:40 finish, and the staff preview keeps the room closed for cleanup until 15:00.
 
 ## Check a CSV before sending reminders
 

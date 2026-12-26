@@ -1,10 +1,38 @@
-# Can I stop after two bookings on Saturday?
+# What if Google Sheets is down when a customer books?
+
+**The 13:00 appointment stays booked. When the sheet comes back, the team sees one row.** In this offline demo the customer submits twice. The first upload fails. The second reaches the sheet, but the reply never arrives.
+
+| Step | Bookings | Sheet rows |
+|---|---:|---:|
+| Sheet offline | 1 | 0 |
+| Reply lost | 1 | 1 |
+| Retry after restart | 1 | 1 |
+| Someone books 14:00 | 2 | 2 |
+
+[Check the four counts](recovery.csv) · [Try the calendar](#try-the-three-day-calendar) · [Order a mobile booking page with Telegram alerts for $200](https://promotedby.ai/marketplace/a-booking-page-and-telegram-alerts-for-one-local-fs4s)
+
+Ask for a one-way Google Sheets log with your booking page. It’s included in the price. You provide a dedicated tab and configure access on your server. Send just your hours, time zone, booking limits, service prices, durations and cleanup times. Use fictional customer details.
+
+## Why does the retry leave just one row?
+
+The calendar saves appointment B-41 and its log entry together. A retry with the same ID keeps that booking. The uploader writes the confirmation to row 2 every time until it reads back the expected values. A new appointment gets row 3.
+
+| Booking | Event | Start | Finish | Room free |
+|---|---|---|---|---|
+| B-41 | booked | 13:00 | 13:50 | 14:00 |
+| B-42 | booked | 14:00 | 14:50 | 15:00 |
+
+Run `python3 -B -m booking.sheet` from the repository root with Python 3.10+. Compare the output with [recovery.csv](recovery.csv). After the restart, `awaiting_confirmation` drops to zero while `sheet_rows` stays at one. Run `python3 -B -m unittest -v test_sheet` to check a lost reply, a move, a cancellation and a booking that arrives during an upload.
+
+The [example](sheet.py) uses a real SQLite calendar for one fictional day and simulates [Google Sheets range updates](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/update). No Google account, network calls or messages are involved. The phone demo below runs separately.
+
+The tab records events. A cancellation adds a row. Moving a visit records a cancellation and a new booking. Keep the original rows in place and sort a copy if needed. Use the calendar to check current availability, especially while uploads are pending.
+
+## Can I stop after two bookings on Saturday?
 
 **Yes, even if there are still hours free.** A solo portrait at 13:00 fills the second and last Saturday spot. Switch to a portrait for two. The studio has two free hours at 14:00, but both services share the same daily limit. The calendar offers Monday at 13:00.
 
 [<img src="limit-390.png" width="300" alt="Saturday has reached its two-session limit. The calendar offers Monday at 13:00.">](limit-390.png) [<img src="receipt-390.png" width="300" alt="The customer sees a 14:40 finish. Staff see cleanup until 15:00.">](receipt-390.png)
-
-[Order a mobile booking page with Telegram alerts for $200](https://promotedby.ai/marketplace/a-booking-page-and-telegram-alerts-for-one-local-fs4s). Send your hours, time zone, daily limits, service prices, durations and cleanup times. Use fictional customer details.
 
 ## Try the three-day calendar
 
