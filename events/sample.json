@@ -1,0 +1,21 @@
+{
+  "fields": {
+    "event": "eventId",
+    "kind": "action",
+    "customer": "contactId",
+    "quote": "estimateId",
+    "received_at": "receivedAt",
+    "consent": "canRemind"
+  },
+  "check_at": "2026-12-02T09:00:00Z",
+  "events": [
+    {"receivedAt":"2026-12-01T09:00:00Z", "eventId":"E1", "action":"issued", "contactId":"C01", "estimateId":"Q-501", "canRemind":true},
+    {"receivedAt":"2026-12-01T09:00:00Z", "eventId":"E2", "action":"issued", "contactId":"C01", "estimateId":"Q-502", "canRemind":true},
+    {"receivedAt":"2026-12-01T09:00:00Z", "eventId":"E3", "action":"issued", "contactId":"C02", "estimateId":"Q-503", "canRemind":true},
+    {"receivedAt":"2026-12-01T09:00:00Z", "eventId":"E4", "action":"issued", "contactId":"C03", "estimateId":"Q-504", "canRemind":true},
+    {"receivedAt":"2026-12-01T09:05:00Z", "eventId":"E2", "action":"issued", "contactId":"C01", "estimateId":"Q-502", "canRemind":true},
+    {"receivedAt":"2026-12-01T09:10:00Z", "eventId":"E5", "action":"replied", "contactId":"C01", "estimateId":"Q-501"},
+    {"receivedAt":"2026-12-01T09:15:00Z", "eventId":"E6", "action":"booked", "contactId":"C02", "estimateId":"Q-503"},
+    {"receivedAt":"2026-12-01T09:20:00Z", "eventId":"E7", "action":"opted_out", "contactId":"C03"}
+  ]
+}

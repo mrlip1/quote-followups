@@ -1,5 +1,20 @@
 # Quote follow-ups
 
+**One customer, two estimates. They replied about the repair.** Only the maintenance reminder is due the next morning.
+
+| Estimate | What happened | Next morning |
+|---|---|---|
+| Q-501 | Customer replied | Stopped |
+| Q-502 | Same customer, separate job | One preview |
+| Q-503 | Visit booked | Stopped |
+| Q-504 | Customer opted out | Stopped |
+
+[Check the CSV](events/preview.csv) · [Try your field names](events/README.md) · [Watch a 28-second demo](https://raw.githubusercontent.com/mrlip1/quote-followups/main/followups.mp4)
+
+The CRM delivered Q-502 twice, five minutes apart. The retry kept its original due time. Run `python3 -B preview.py events/sample.json` from this folder with Python 3.10+. This local test uses fictional data and sends nothing.
+
+[Order a reminder queue for $250](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc) for one location. I’ll map one event format for your CRM, n8n or Make and deliver Python source, a webhook, reports, tests and setup instructions in five days. You control hosting, consent and message delivery. Share fictional events and your timing rules.
+
 ## Six quotes went out. Who needs to follow up?
 
 **Sam has one quote to check. Lee, the manager, has two.** One customer replied, a rep called another and the third offer expired. Those three are off the list.
@@ -12,7 +27,7 @@
 
 [Open the three-row CSV](handoff.csv) or run `python3 -B demo.py --handoff`. Each quote has one reviewer. A logged call removes it from the next report. These are fictional records. The demo sends no messages.
 
-[Order the queue for $250](https://promotedby.ai/marketplace/stop-quote-reminders-when-a-customer-replies-or--demc). Share a fictional CRM event and your timing rules. For staff reviews, include sample staff IDs and when a manager should step in. You control hosting and delivery.
+For staff reviews, include sample staff IDs and when a manager should step in.
 
 ## Two quotes, one customer. Which reminder is due tomorrow?
 
