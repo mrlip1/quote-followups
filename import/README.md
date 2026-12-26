@@ -13,6 +13,8 @@ The report groups all records that disagree on the same key. It names every fiel
 
 **About to send quote reminders?** [See four reminders to hold and one the queue missed](reminders/). A one-time check against your test events costs 10 USDC.
 
+**Sorting a large list of phrases?** [See why “tax on a condo sale” goes to Property](categories/). For 40 USDC I’ll configure a reusable offline Python script for up to 550,000 rows. Only a small fictional sample and your keyword rules are needed.
+
 **Checking a sales export?** [See the two orders we held back](sales/). One date does not exist. Three bags at 7.05 came through as 21.14. Ask for the sales check with your 2 USDC cleanup.
 
 **Checking product variants?** [See why only one of two missing prices can be filled](catalog/). Keep every row and stop an automated import when a SKU needs review.

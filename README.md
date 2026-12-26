@@ -188,6 +188,8 @@ For the booking step, [try a full Sunday](booking/#try-the-three-day-calendar). 
 
 [Check ten sales before import](import/sales/). Eight passed. One order has a February 29 date in 2026. Another is a cent short. The report shows the expected total and leaves the original prices alone.
 
+[Route phrases by keyword priority](import/categories/). Five of ten search phrases match several teams. See who gets each row and which two need review. A reusable offline setup for up to 550,000 rows costs 40 USDC.
+
 ## Keep quote IDs intact in a command-line export
 
 [Apply a three-line Python patch](cli/). The fixed command keeps `0042` and `42` separate, sends clean JSON through a pipe and returns an error if the input ends halfway through a record.
