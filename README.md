@@ -182,6 +182,8 @@ Run `python3 -B demo.py --report` for the same snapshot, taken 27 hours after is
 
 For the booking step, [try a full Sunday](booking/#try-the-three-day-calendar). A portrait session for two won’t fit. The calendar offers Monday at 13:00. The customer sees a 14:40 finish, and the staff preview keeps the room closed for cleanup until 15:00.
 
+[Can a customer read the selected time?](booking/edges/) In the demo, the page fits at 390 px and two labels lose 62 px each. A 5 USDC check of one public page includes screenshots at 390 and 1440 px and a [two-row CSV](booking/edges/page-check.csv).
+
 ## Check a CSV before sending reminders
 
 [See the eight-record import example](import/). Four quotes are ready. The review list points to two different prices for the same quote and one missing quote number. Use the report to trace each decision back to the original CSV.
