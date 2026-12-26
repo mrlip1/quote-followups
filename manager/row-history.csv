@@ -1,0 +1,10 @@
+row,office,quote,version,rep,status,reason,decision,counted_row
+1,North,0042,1,Sam,declined,Price,Older version,2
+2,North,0042,2,Lee,signed,,Counted,2
+3,North,0042,2,Lee,signed,,Duplicate,2
+4,South,0042,1,Jo,open,,Counted,4
+5,North,0043,1,Sam,declined,Timing,Counted,5
+6,North,0044,1,Lee,signed,,Counted,6
+7,South,0045,2,Jo,signed,,Counted,7
+8,South,0045,1,Sam,open,,Older version,7
+9,North,0046,1,Sam,declined,Timing,Counted,9

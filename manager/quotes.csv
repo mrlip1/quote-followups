@@ -1,0 +1,10 @@
+office,quote,version,rep,status,reason
+North,0042,1,Sam,declined,Price
+North,0042,2,Lee,signed,
+North,0042,2,Lee,signed,
+South,0042,1,Jo,open,
+North,0043,1,Sam,declined,Timing
+North,0044,1,Lee,signed,
+South,0045,2,Jo,signed,
+South,0045,1,Sam,open,
+North,0046,1,Sam,declined,Timing
