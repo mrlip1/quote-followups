@@ -1,0 +1,9 @@
+event,kind,customer,quote,received_at,consent
+E1,issued,C01,Q-501,2026-12-01T09:00:00Z,true
+E2,issued,C01,Q-502,2026-12-01T09:00:00Z,true
+E3,issued,C02,Q-503,2026-12-01T09:00:00Z,true
+E4,issued,C03,Q-504,2026-12-01T09:00:00Z,true
+E2,issued,C01,Q-502,2026-12-01T09:05:00Z,true
+E5,replied,C01,Q-501,2026-12-01T09:10:00Z,
+E6,booked,C02,Q-503,2026-12-01T09:15:00Z,
+E7,opted_out,C03,,2026-12-01T09:20:00Z,
