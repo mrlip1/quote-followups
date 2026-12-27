@@ -1,0 +1,9 @@
+as_of,measure,leads
+2026-12-02T12:00:00Z,opened,7
+2026-12-02T12:00:00Z,replied,5
+2026-12-02T12:00:00Z,delivered,3
+2026-12-02T12:00:00Z,replied_after_delivery,2
+2026-12-02T12:00:00Z,replied_without_delivery,3
+2026-12-02T12:00:00Z,closed_gap,1
+2026-12-02T12:00:00Z,check_estimate,1
+2026-12-02T12:00:00Z,check_delivery,1

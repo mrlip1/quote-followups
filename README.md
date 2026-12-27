@@ -13,6 +13,8 @@
 
 The CRM delivered Q-502 twice, five minutes apart. The retry kept its original due time. Run `python3 -B preview.py events/sample.json` from this folder with Python 3.10+. This local test uses fictional data and sends nothing.
 
+[Who replied but has no confirmed quote delivery?](leads/) Three leads fit. One is closed, one needs an estimate check and one needs a delivery check. Move the cutoff by a second and only the estimate check remains.
+
 [Check one reminder batch for 10 USDC](import/reminders/). Send two test CSVs and a UTC check time. See why all four planned rows are on hold and which reminder is missing.
 
 [Which quotes became contracts?](manager/) Nine sales records contain three signed deals. Check the two revisions and one duplicate in the free example. The offline CSV report costs 5 USDC.
